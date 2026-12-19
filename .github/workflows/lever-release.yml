@@ -133,11 +133,15 @@ jobs:
             if [ "$SIGNED_MAC" = true ]; then
               echo "**Mac:** signed with a Developer ID and notarized by Apple. Open the \`.dmg\` and drag Lever to Applications."
             else
-              echo "**Mac:** this build is not notarized. Open the \`.dmg\`, drag Lever to Applications, then clear the quarantine flag once:"
+              echo "**Mac:** this build is not notarized yet, so macOS blocks it the first time. Open the \`.dmg\` and drag Lever to Applications. Then do one of these once:"
               echo
-              echo '```bash'
-              echo 'xattr -dr com.apple.quarantine /Applications/Lever.app'
-              echo '```'
+              echo "- In Terminal, clear the quarantine flag:"
+              echo
+              echo '  ```bash'
+              echo '  xattr -dr com.apple.quarantine /Applications/Lever.app'
+              echo '  ```'
+              echo
+              echo "- Or open Lever, choose Done when macOS says it can't check it, then go to System Settings → Privacy & Security and choose Open Anyway next to Lever."
             fi
             echo
             echo "**Windows:** the installer is not signed yet, so SmartScreen warns the first time. Choose More info, then Run anyway."
