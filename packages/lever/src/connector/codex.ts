@@ -4,7 +4,7 @@
  * test/fixtures/connector. Codex has no end-of-run verdict line: `turn.completed` is success, `turn.failed` failure.
  * Adapted from Vibe Kanban (Apache-2.0).
  */
-import type { Connector, RunEvent } from "../contract.js"
+import type { Connector, McpServer, RunEvent } from "../contract.js"
 import { detectBinary } from "./detect.js"
 import { isObj, list, num, output, raw, readJson, str, summarize, toolNames, withModel } from "./util.js"
 
@@ -22,6 +22,7 @@ export const codex: Connector = {
   argv: (input) => [
     "exec",
     ...(input.resumeSessionId ? ["resume"] : []),
+    ...(input.mcp ? mcpOverrides(input.mcp) : []),
     "--json",
     "--dangerously-bypass-approvals-and-sandbox",
     "--skip-git-repo-check",
@@ -101,4 +102,20 @@ export const codex: Connector = {
   },
 
   detect: () => detectBinary("codex"),
+}
+
+/**
+ * Lever's board as `-c` overrides of `[mcp_servers.<name>]`, for this run only. Codex parses each value as TOML, and
+ * JSON.stringify's escapes (it never writes `\/`) are TOML's too, so it quotes paths with spaces, quotes or backslashes.
+ */
+function mcpOverrides(mcp: McpServer) {
+  const key = `mcp_servers.${mcp.name}`
+  const env = Object.entries(mcp.env)
+  return [
+    "-c",
+    `${key}.command=${JSON.stringify(mcp.command)}`,
+    "-c",
+    `${key}.args=[${mcp.args.map((arg) => JSON.stringify(arg)).join(",")}]`,
+    ...(env.length > 0 ? ["-c", `${key}.env={${env.map(([name, value]) => `${JSON.stringify(name)}=${JSON.stringify(value)}`).join(",")}}`] : []),
+  ]
 }

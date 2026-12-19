@@ -127,7 +127,8 @@ const connectorInfo: Record<CliConnectorId, { label: string; provider: Provider;
   grok: { label: "Grok Build", provider: "xai", kinds: ["subscription", "api_key"] },
 }
 
-export function fakeConnectors() {
+/** `hooks` adds per-connector extras, such as an `mcpRegister`, to the fake connectors `get` returns. */
+export function fakeConnectors(hooks: Partial<Record<CliConnectorId, Pick<Connector, "mcpRegister">>> = {}) {
   const runs: ReturnType<typeof controllableRun>[] = []
   const service: ConnectorService = {
     list: async () =>
@@ -145,6 +146,7 @@ export function fakeConnectors() {
       argv: () => [],
       parse: () => [],
       detect: async () => ({ installed: true }),
+      ...hooks[id],
     }),
     start: async (_id, input) => {
       const started = controllableRun(input)

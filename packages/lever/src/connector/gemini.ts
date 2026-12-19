@@ -72,4 +72,20 @@ export const gemini: Connector = {
   },
 
   detect: () => detectBinary("gemini"),
+
+  // A user-scope server lands in the credential's own $GEMINI_CLI_HOME/.gemini/settings.json; adding it again updates
+  // it. `-e` takes many values, so it goes after the positionals and `--` ends it; `--` also keeps the server's own
+  // flags (`--home`) from being read as Gemini's. `--approval-mode yolo` in argv already allows every tool, MCP ones
+  // included (the bundled policies/yolo.toml allows `*`), so no `--trust`.
+  mcpRegister: (mcp) => [
+    "mcp",
+    "add",
+    "-s",
+    "user",
+    mcp.name,
+    mcp.command,
+    ...Object.entries(mcp.env).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
+    "--",
+    ...mcp.args,
+  ],
 }
