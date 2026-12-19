@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import { mkdtemp, realpath, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -45,10 +46,25 @@ const collect = async (entries: AsyncIterable<RunEntry>) => {
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0)
-    return true
   } catch {
     return false
   }
+  // On Linux a killed orphan stays a zombie until its new parent reaps it, and a zombie still answers signal 0.
+  const stat = (() => {
+    try {
+      return readFileSync(`/proc/${pid}/stat`, "utf8")
+    } catch {
+      return undefined
+    }
+  })()
+  return stat === undefined || stat.slice(stat.lastIndexOf(")") + 2)[0] !== "Z"
+}
+
+/** Gives the OS a moment to finish a kill before calling the process alive. */
+async function gone(pid: number) {
+  const deadline = Date.now() + 1000
+  while (alive(pid) && Date.now() < deadline) await Bun.sleep(20)
+  return !alive(pid)
 }
 
 describe("runner", () => {
@@ -131,7 +147,7 @@ describe("runner", () => {
     expect(Date.now() - t0).toBeLessThan(6000)
     const done = await run.done
     expect(done.ok).toBe(false)
-    expect(alive(childPid)).toBe(false)
+    expect(await gone(childPid)).toBe(true)
     await run.stop() // idempotent
   })
 
