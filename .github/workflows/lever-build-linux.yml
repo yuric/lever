@@ -2,6 +2,7 @@ name: lever-build-linux
 
 # Builds Lever for Linux and uploads the files docs/lever/release-assets.md lists for it, one
 # lever-release-linux-<arch> artifact per architecture. lever-release.yml calls it; it creates no release.
+# Each architecture builds and is checked on a runner of its own: GitHub-hosted, free for public repositories.
 
 on:
   workflow_call:
@@ -15,9 +16,61 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: linux-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
-      - name: Not built yet
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the Rust toolchain
+        working-directory: packages/desktop
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop -> target
+          key: lever-linux-${{ matrix.arch }}-release-thin
+          cache-on-failure: true
+      - name: Install Linux build dependencies
         run: |
-          echo "::error::Lever does not build for Linux yet"
-          exit 1
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config nasm binutils zstd jq cpio \
+            libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev libudev-dev \
+            libssl-dev rpm squashfs-tools
+          # Links the app against glibc 2.31, so the packages run on Ubuntu 20.04 and later.
+          bash packages/desktop/scripts/setup-linux-zig-cc.sh --glibc 2.31 --mode desktop
+      - run: bun install --frozen-lockfile
+      - name: Build the app, the packages and the CLI
+        env:
+          LEVER_VERSION: ${{ inputs.version }}
+          CARGO_INCREMENTAL: "0"
+        run: script/lever/package-linux.sh "$RUNNER_TEMP/lever"
+      - name: Check the packages, install the .deb and remove it
+        env:
+          LEVER_VERSION: ${{ inputs.version }}
+        run: script/lever/verify-linux-packages.sh "$LEVER_VERSION" "$RUNNER_TEMP/lever/release" "$RUNNER_TEMP/verify"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lever-release-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/lever/release/*
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lever-verify-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/verify
+          retention-days: 7
+          if-no-files-found: ignore
