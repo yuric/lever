@@ -1,3 +1,11 @@
+## Lever
+
+- This repository is **Lever**, built on OpenCode. Lever's default branch is `main`; OpenCode is the `upstream` remote (`dev` branch). Base work on `main` and target PRs at `main`. Where the OpenCode notes below say `dev` / `origin/dev`, read `main` / `origin/main`.
+- Lever's own code is `packages/lever` (server plugin, contract in `src/contract.ts`) and `packages/desktop/plugins/lever` (desktop UI). Read `docs/lever/PRD.md` before changing them, and keep its safety rules.
+- Keep diffs to upstream files minimal so `git merge upstream/dev` stays easy. Do not rename internal `OPENCODE_*` env vars, `@opencode/*` packages or `x-opencode-*` headers.
+
+## OpenCode (upstream)
+
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client` (it also regenerates the Rust client's API files in `packages/cli-rs`, which needs `rustfmt`). Do not edit generated client files directly.
 - Keep `@opencode/ai` (`packages/ai`) and `opencode-ai` (`packages/ai-rs`) in sync at all times; see `packages/ai/AGENTS.md` and `packages/ai-rs/AGENTS.md`.
 - Keep runtime dependencies directed from Schema to Core and Protocol, then from Core and Protocol to Server. Client runtime code may depend on Schema and Protocol but never Core or Server; `sdk` composes Client, Core, and Server.

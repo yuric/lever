@@ -1,0 +1,29 @@
+name: lever
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          git config --global user.name "Lever CI"
+          git config --global user.email "ci@lever.invalid"
+      - run: bun install --frozen-lockfile
+      - name: Typecheck
+        working-directory: packages/lever
+        run: bunx tsc --noEmit -p tsconfig.json
+      - name: Test
+        working-directory: packages/lever
+        run: bun test

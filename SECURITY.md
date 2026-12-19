@@ -1,47 +1,30 @@
 # Security
 
-## IMPORTANT
+## Reporting a vulnerability
 
-We do not accept AI generated security reports. We receive a large number of
-these and we absolutely do not have the resources to review them all. If you
-submit one that will be an automatic ban from the project.
+Please report security issues privately through GitHub's
+["Report a vulnerability"](https://github.com/yuric/lever/security/advisories/new) form, not in a public issue.
+Include the affected version or commit, steps to reproduce, and the impact you observed.
 
-## Threat Model
+Issues that only affect the upstream OpenCode code that Lever has not changed should also be reported to
+[OpenCode](https://github.com/anomalyco/opencode/security/advisories/new).
 
-### Overview
+## Threat model
 
-OpenCode is an AI-powered coding assistant that runs locally on your machine. It provides an agent system with access to powerful tools including shell execution, file operations, and web access.
+Lever is a local AI coding IDE. Agents run on your machine with your permissions.
 
-### No Sandbox
+- **No sandbox.** OpenCode's permission prompts are a UX feature, not isolation. Board cards go further: each
+  card's agent runs headless with its CLI's auto-approve flag (for example `--dangerously-skip-permissions` for
+  Claude Code), inside that card's own git worktree. The worktree limits where it starts, not what it can do.
+  Run Lever in a VM or container if you need real isolation.
+- **Credentials.** Each saved credential gets its own config directory under `~/.lever/credentials/<id>`
+  (mode 0700). Subscription logins are created and kept by the provider's own CLI there. API keys and
+  `claude setup-token` tokens are stored in that directory in a `.lever-secret` file (mode 0600) and never leave
+  the local server. Lever only deletes directories and keychain items that a credential provably owns.
+- **Server.** The local server requires the password it prints at start (HTTP Basic Auth). Exposing it beyond
+  localhost is your responsibility.
 
-OpenCode does **not** sandbox the agent. The permission system exists as a UX feature to help users stay aware of what actions the agent is taking - it prompts for confirmation before executing commands, writing files, etc. However, it is not designed to provide security isolation.
+## Out of scope
 
-If you need true isolation, run OpenCode inside a Docker container or VM.
-
-### Server Mode
-
-Server mode is opt-in only. When enabled, set `OPENCODE_SERVER_PASSWORD` to require HTTP Basic Auth. Without this, the server runs unauthenticated (with a warning). It is the end user's responsibility to secure the server - any functionality it provides is not a vulnerability.
-
-### Out of Scope
-
-| Category                        | Rationale                                                               |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| **Server access when opted-in** | If you enable server mode, API access is expected behavior              |
-| **Sandbox escapes**             | The permission system is not a sandbox (see above)                      |
-| **LLM provider data handling**  | Data sent to your configured LLM provider is governed by their policies |
-| **MCP server behavior**         | External MCP servers you configure are outside our trust boundary       |
-| **Malicious config files**      | Users control their own config; modifying it is not an attack vector    |
-
----
-
-# Reporting Security Issues
-
-We appreciate your efforts to responsibly disclose your findings, and will make every effort to acknowledge your contributions.
-
-To report a security issue, please use the GitHub Security Advisory ["Report a Vulnerability"](https://github.com/anomalyco/opencode/security/advisories/new) tab.
-
-The team will send a response indicating the next steps in handling your report. After the initial reply to your report, the security team will keep you informed of the progress towards a fix and full announcement, and may ask for additional information or guidance.
-
-## Escalation
-
-If you do not receive an acknowledgement of your report within 6 business days, you may send an email to security@anoma.ly
+Data you send to model providers (governed by their policies), MCP servers you configure, and changes to your own
+config files.
