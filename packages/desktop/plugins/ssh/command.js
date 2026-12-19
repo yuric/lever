@@ -1,6 +1,6 @@
 // `ssh` itself (Desktop's `command.ts`, `remote-cli.ts`, `bootstrap.ts`): the target a user
 // types, the options every connection takes, the tunnel's, and the scripts run on the host to
-// find, install and start its OpenCode service and read its registration.
+// find, install and start its Lever service and read its registration.
 
 const decode = require("./decode");
 
@@ -415,7 +415,7 @@ command.isPortInUse = function isPortInUse(detail) {
 };
 
 const DUMP_REGISTRATIONS =
-    'for file in "${XDG_STATE_HOME:-$HOME/.local/state}"/opencode/service*.json; do\n' +
+    'for file in "${XDG_STATE_HOME:-$HOME/.local/state}"/lever/service*.json; do\n' +
     '  if [ ! -f "$file" ]; then continue; fi\n' +
     "  alive=unknown\n" +
     '  pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p\' "$file" 2>/dev/null | head -n 1 || true)\n' +
@@ -442,10 +442,10 @@ const REGISTRATION =
 command.discoverScript = function discoverScript() {
     return (
         'set -eu\n' +
-        'cli=$(command -v opencode || true)\n' +
-        'if [ -z "$cli" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then cli="$HOME/.opencode/bin/opencode"; fi\n' +
+        'cli=$(command -v lever || true)\n' +
+        'if [ -z "$cli" ] && [ -x "$HOME/.lever/bin/lever" ]; then cli="$HOME/.lever/bin/lever"; fi\n' +
         'if [ -z "$cli" ]; then\n' +
-        '  for binary in "$HOME"/\'.opencode/desktop-ssh\'/*/opencode; do\n' +
+        '  for binary in "$HOME"/\'.lever/desktop-ssh\'/*/lever; do\n' +
         '    if [ -x "$binary" ]; then cli="$binary"; fi\n' +
         "  done\n" +
         "fi\n" +
@@ -473,7 +473,7 @@ command.validVersion = function validVersion(version) {
 };
 
 command.binaryPath = function binaryPath(version) {
-    return `$HOME/.opencode/desktop-ssh/${version}/opencode`;
+    return `$HOME/.lever/desktop-ssh/${version}/lever`;
 };
 
 command.startCliScript = function startCliScript(cliPath) {
@@ -516,7 +516,7 @@ command.latestMetadataUrl = function latestMetadataUrl(target) {
 
 // Installs the CLI from `url` into this app's own folder on the host, checking that it runs.
 command.installScript = function installScript(version, url) {
-    const destination = command.quote(`.opencode/desktop-ssh/${version}/opencode`);
+    const destination = command.quote(`.lever/desktop-ssh/${version}/lever`);
     return (
         'set -eu\numask 077\ndestination="$HOME"/' +
         destination +
