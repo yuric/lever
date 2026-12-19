@@ -18,6 +18,37 @@ a subscription token and calls a provider API with it.
 
 > **Status:** early (v0.1). It runs from source on macOS and Linux. There are no packaged releases yet.
 
+## Install
+
+Packaged builds are for **macOS on Apple Silicon** (M1 or later, macOS 13 or later). On Linux or Windows,
+[run it from source](#run-it-from-source).
+
+1. Download `Lever-<version>-macos-arm64.zip` from [Releases](https://github.com/yuric/lever/releases), unzip it,
+   and move `Lever.app` to Applications.
+2. The app is not signed with an Apple Developer ID or notarized yet, so Gatekeeper blocks it the first time:
+   macOS says Apple "could not verify" Lever, or that it "can't be opened". Clear the quarantine flag your browser
+   put on it, once:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Lever.app
+   ```
+
+   Or try to open it, then choose **Open Anyway** in System Settings → Privacy & Security.
+3. Open Lever. The `lever` CLI is inside the app and the app starts its own server, so you need neither Bun nor
+   Rust. Install any of the agent CLIs you want to use: `claude`, `codex`, `gemini`, `grok`.
+
+The terminal CLI on its own is `lever-<version>-darwin-arm64.tar.gz` on the same page:
+
+```bash
+tar -xzf lever-<version>-darwin-arm64.tar.gz
+mkdir -p ~/.local/bin && mv lever ~/.local/bin/
+xattr -d com.apple.quarantine ~/.local/bin/lever 2>/dev/null || true
+lever --version
+```
+
+`SHA256SUMS.txt` lists both files' checksums (`shasum -a 256 -c SHA256SUMS.txt`). The packaged CLI serves the API
+but not the browser UI. Sessions, the board and credentials live where a source build keeps them (see below).
+
 ## Run it from source
 
 You need [Bun](https://bun.sh) **1.4.4** (the version in `package.json`), git, and for the desktop app a Rust
