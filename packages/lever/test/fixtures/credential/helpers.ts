@@ -1,8 +1,11 @@
 /**
  * Shared by the credential tests. Fixture files in this folder are real CLI output recorded on macOS against an empty
- * temp config dir (claude 2.1.325, codex-cli 0.169.0, gemini 0.68.0, grok 1.0.106; fake key `sk-lever-fake-not-a-key`;
- * temp paths, request ids and uuids replaced). Files named `*.synthetic.*` were written by hand for paths that need a
- * real login to record.
+ * temp config dir (claude 2.1.325, codex-cli 0.169.0, gemini 0.68.0, grok 1.0.106, agy 1.6.1; fake key
+ * `sk-lever-fake-not-a-key`; temp paths, request ids and uuids replaced). Files named `*.synthetic.*` were written by
+ * hand for paths that need a real login to record. `agy.*` files were recorded with outbound HTTP sent to a closed
+ * local proxy port, so nothing reached Google: `*.stand-in.*` is agy's real output in its own API-key mode against a
+ * loopback stand-in for the model API, the closest to a signed-in answer that needs no account; `agy.probe.offline.*`
+ * is that mode with no stand-in; the OAuth `state` and `code_challenge` in `agy.probe.signed-out.stderr` are redacted.
  */
 import { afterEach, beforeEach } from "bun:test"
 import fs from "node:fs/promises"
@@ -36,7 +39,8 @@ export type Reply = Partial<CommandResult>
 export function stage(argv: string[]) {
   if (argv[0] === "/usr/bin/security") return "keychain"
   const rest = argv.slice(1).join(" ")
-  if (rest === "auth status" || rest === "login status" || rest === "models") return "status"
+  if (rest === "auth status" || rest === "login status" || rest === "login --status" || rest === "models")
+    return "status"
   return "probe"
 }
 

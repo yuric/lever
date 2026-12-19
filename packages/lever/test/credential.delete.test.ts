@@ -45,6 +45,25 @@ describe("delete", () => {
     expect(fake.calls).toEqual([])
   })
 
+  test("an agy credential takes its whole HOME with it, never the keychain; a HOME it was not allocated stays", async () => {
+    const fake = fakeRunner({})
+    const s = makeCredentialService({ run: fake.run, platform: "darwin" })
+    const c = (await s.create({ provider: "google", kind: "subscription", label: "g" })).credential
+    // Where agy 1.6.1 wrote under an empty HOME; its file-stored login lives under .gemini too.
+    await Bun.write(path.join(c.configDir, ".gemini", "config", "mcp_config.json"), "{}")
+    await Bun.write(path.join(c.configDir, ".gemini", "antigravity-cli", "conversations", "x.pb"), "")
+    expect(await s.delete(c.id)).toEqual({ deleted: true, keptDir: undefined })
+    expect(await exists(c.configDir)).toBe(false)
+    // Hand-pointed at a stand-in for the user's own ~/.gemini.
+    const d = (await s.create({ provider: "google", kind: "subscription", label: "h" })).credential
+    const foreign = path.join(state.home, ".gemini")
+    await Bun.write(path.join(foreign, "antigravity-cli", "settings.json"), "{}")
+    await forge([{ ...d, configDir: foreign }])
+    expect(await s.delete(d.id)).toEqual({ deleted: true, keptDir: foreign })
+    expect(await exists(path.join(foreign, "antigravity-cli", "settings.json"))).toBe(true)
+    expect(fake.calls).toEqual([])
+  })
+
   test("a dir another credential also names is kept, with its keychain items; only our secret leaves", async () => {
     const fake = fakeRunner({})
     const s = makeCredentialService({ run: fake.run, platform: "darwin" })

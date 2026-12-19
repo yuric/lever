@@ -67,6 +67,21 @@ describe("live CLIs against an empty config dir", () => {
     LIVE,
   )
 
+  test.skipIf(!installed("agy"))(
+    "agy (google subscription) → not_logged_in, from the credential's own empty HOME",
+    async () => {
+      const calls: string[][] = []
+      const s = makeCredentialService({ run: recording(calls) })
+      const c = (await s.create({ provider: "google", kind: "subscription", label: "live" })).credential
+      const result = await s.verify(c.id)
+      expect({ ok: result.ok, reason: result.reason }).toEqual({ ok: false, reason: "not_logged_in" })
+      expect(calls.filter((argv) => stage(argv) === "probe")).toEqual([])
+      // agy keeps everything under $HOME/.gemini; anything else here would be a leak from somewhere unexpected.
+      expect((await fs.readdir(c.configDir)).filter((name) => name !== ".gemini")).toEqual([])
+    },
+    LIVE,
+  )
+
   test.skipIf(!installed("gemini"))(
     "gemini (API key only) with the key withheld → not_logged_in, from the pinned empty GEMINI_CLI_HOME",
     async () => {

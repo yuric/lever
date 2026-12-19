@@ -34,7 +34,9 @@ export const output = (s: string | undefined) => {
 
 export const raw = (line: string, stream: "stdout" | "stderr" = "stdout"): RunEvent => ({ type: "raw", stream, line })
 
-const SUMMARY_KEYS = ["command", "cmd", "file_path", "filePath", "path", "pattern", "query", "url", "description", "prompt"]
+// CommandLine and Path are Antigravity's (`run_command`, `read_file`, `write_file`, `edit_file`, as agy 1.6.1 declares
+// them to the model). Last, so no other CLI's summary changes.
+const SUMMARY_KEYS = ["command", "cmd", "file_path", "filePath", "path", "pattern", "query", "url", "description", "prompt", "CommandLine", "Path"]
 
 /** A short human summary of a tool's arguments: the command line or file path when there is one, else compact JSON. */
 export function summarize(args: unknown): string | undefined {

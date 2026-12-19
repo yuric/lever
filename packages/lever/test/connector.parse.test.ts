@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Connector, RunEvent } from "../src/contract.js"
-import { claude, codex, gemini, grok } from "../src/connector/index.js"
+import { antigravity, claude, codex, gemini, grok } from "../src/connector/index.js"
 
 const fixture = async (name: string) => (await Bun.file(new URL(`./fixtures/connector/${name}`, import.meta.url)).text()).split("\n").filter(Boolean)
 
@@ -136,8 +136,81 @@ describe("grok", () => {
   })
 })
 
+/**
+ * Real agy 1.6.1 output, recorded with an empty HOME and outbound HTTP sent to a closed local port. `*.stand-in.*`
+ * ran agy's own API-key mode against a loopback stand-in for the model API that scripted the replies (and a fake
+ * key); the others needed no model: signed out, an unknown conversation, and the API-key mode with no network.
+ * Conversation ids and the work dir are replaced. No signed-in subscription run was recorded.
+ */
+describe("antigravity", () => {
+  test("ok: text deltas are joined into one row per step", async () => {
+    const e = await events(antigravity, "antigravity/ok.stand-in.jsonl")
+    expect(e).toEqual([
+      { type: "session", sessionId: "conversation-1" },
+      { type: "text", text: "OK" },
+      { type: "usage", inputTokens: 1200, outputTokens: 35 },
+      { type: "result", ok: true, summary: "OK" },
+    ])
+  })
+  test("tools: started, then succeeded or failed by step index; the last text is the summary", async () => {
+    const e = await events(antigravity, "antigravity/tool.stand-in.jsonl")
+    expect(only(e, "tool")).toEqual([
+      { type: "tool", id: "2", name: "run_command", status: "started", input: "ls -a" },
+      { type: "tool", id: "2", name: "run_command", status: "succeeded", input: "ls -a", output: "Command exited with code 0.\n\nCommand output:\n.\t..\r\n" },
+      { type: "tool", id: "4", name: "read_file", status: "started", input: "/work/project/missing.txt" },
+      { type: "tool", id: "4", name: "read_file", status: "failed", input: "/work/project/missing.txt", output: "file does not exist" },
+    ])
+    // Cut mid-word on the wire ("I will run `ls -a` and c" + "ount the ent" + "ries."); a tool-only step says nothing.
+    expect(only(e, "text").map((t) => t.text)).toEqual(["I will run `ls -a` and count the entries.", "`ls -a` printed 2 entries: `.` and `..`."])
+    // One usage, the whole turn's; the per-step usage would show only the last step.
+    expect(only(e, "usage")).toEqual([{ type: "usage", inputTokens: 4200, outputTokens: 105 }])
+    expect(e.at(-1)).toEqual({ type: "result", ok: true, summary: "`ls -a` printed 2 entries: `.` and `..`." })
+    expect(only(e, "session")).toHaveLength(1)
+    expect(only(e, "raw")).toEqual([])
+  })
+  test("a resumed conversation keeps its id; system steps stay quiet", async () => {
+    const e = await events(antigravity, "antigravity/resume.stand-in.jsonl")
+    expect(only(e, "session")).toEqual([{ type: "session", sessionId: "conversation-1" }])
+    expect(only(e, "text")).toEqual([{ type: "text", text: "`ls -a` printed 2 entries: `.` and `..`." }])
+    expect(only(e, "raw")).toEqual([])
+  })
+  test("signed out: agy's own error, a failed result, and no session to resume", async () => {
+    const e = await events(antigravity, "antigravity/signed-out.jsonl")
+    expect(only(e, "session")).toEqual([])
+    expect(only(e, "error")).toEqual([{ type: "error", message: "authentication failed or timed out" }])
+    expect(e.at(-1)).toEqual({ type: "result", ok: false, summary: "authentication failed or timed out" })
+  })
+  test("an unknown conversation fails, and its id is not taken as a session", async () => {
+    const e = await events(antigravity, "antigravity/not-found.jsonl")
+    expect(only(e, "session")).toEqual([])
+    expect(only(e, "error")[0]?.message).toBe('conversation "nope-not-a-conversation" not found')
+    expect(only(e, "result")[0]?.ok).toBe(false)
+  })
+  test("offline: retried model errors stay quiet, the result says why", async () => {
+    const e = await events(antigravity, "antigravity/offline.jsonl")
+    expect(only(e, "raw")).toEqual([])
+    expect(only(e, "error")).toEqual([{ type: "error", message: "There was a network issue connecting to the server, please try again." }])
+    expect(only(e, "result")[0]?.ok).toBe(false)
+  })
+  test("text a step never ended still reaches the log when the turn does", () => {
+    const state = {}
+    const step = (delta: string) => JSON.stringify({ event: "step_update", step_update: { step_index: 1, state: "ACTIVE", step_type: "agent_response", text_delta: delta } })
+    expect([...antigravity.parse(step("Half "), state), ...antigravity.parse(step("done"), state)]).toEqual([])
+    const end = antigravity.parse(JSON.stringify({ event: "result", result: { status: "ERROR", response: "", finished_reason: "interrupted" } }), state)
+    expect(end).toEqual([
+      { type: "text", text: "Half done" },
+      { type: "error", message: "interrupted" },
+      { type: "result", ok: false, summary: "interrupted" },
+    ])
+  })
+  test("a step type not seen yet is kept raw", () => {
+    const line = JSON.stringify({ event: "step_update", step_update: { step_index: 3, state: "DONE", step_type: "plan_update" } })
+    expect(antigravity.parse(line, {})).toEqual([{ type: "raw", stream: "stdout", line }])
+  })
+})
+
 describe("every connector", () => {
-  for (const c of [claude, codex, gemini, grok]) {
+  for (const c of [claude, codex, gemini, antigravity, grok]) {
     test(`${c.id}: prose and unknown JSON become raw`, () => {
       expect(c.parse("Loading model...", {})).toEqual([{ type: "raw", stream: "stdout", line: "Loading model..." }])
       expect(c.parse("[1,2]", {})).toEqual([{ type: "raw", stream: "stdout", line: "[1,2]" }])

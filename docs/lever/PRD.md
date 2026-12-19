@@ -2,8 +2,8 @@
 
 Lever is an open-source AI coding IDE built on [OpenCode](https://github.com/anomalyco/opencode). It adds
 a Kanban board where every card gets its own git worktree and is worked on by the agent you pick: OpenCode's
-own agent, or an official provider CLI (Claude Code, Codex, Gemini CLI, Grok Build) running under one of your
-saved credentials. The worktree-per-card and connector-per-CLI ideas come from
+own agent, or an official provider CLI (Claude Code, Codex, Gemini CLI, Antigravity, Grok Build) running under one
+of your saved credentials. The worktree-per-card and connector-per-CLI ideas come from
 [Vibe Kanban](https://github.com/BloopAI/vibe-kanban); the credential isolation rules come from
 measuring each CLI's behaviour with isolated config directories.
 
@@ -12,7 +12,8 @@ measuring each CLI's behaviour with isolated config directories.
 1. **Repository.** Public, Apache-2.0, built on OpenCode with its history kept, so upstream `dev` can be merged.
    OpenCode is credited and its MIT license kept. Lever is not affiliated with the OpenCode team.
 2. **Credentials.** Several credentials per provider, subscription or API key, each isolated in its own
-   config dir. Sign in with a printed command, verify, rename, delete safely.
+   config dir. Sign in with a printed command, verify, rename, delete safely. A Google subscription signs in
+   and runs through Google's Antigravity CLI (`agy`); a Google API key runs Gemini CLI.
 3. **Connectors.** One small adapter per CLI: build argv, parse its JSON stream into normalized `RunEvent`s,
    detect the binary. A runner spawns it in a directory with a credential's environment.
 4. **Board.** Columns To do, In progress, In review, Done. A card has a title, description and agent choice.
@@ -25,8 +26,7 @@ measuring each CLI's behaviour with isolated config directories.
 
 ## Non-goals (this part)
 
-Remote runs, PR creation and merge, usage/quota meters, Antigravity, team sync, npm/Homebrew releases,
-TUI board.
+Remote runs, PR creation and merge, usage/quota meters, team sync, npm/Homebrew releases, TUI board.
 
 ## Architecture
 
@@ -35,7 +35,7 @@ packages/lever            @lever/plugin — server plugin, registered as a built
   src/contract.ts         schemas, RPC definition ("lever"), module interfaces   (integrator-owned)
   src/paths.ts            on-disk layout under LEVER_HOME (~/.lever)             (integrator-owned)
   src/credential/**       CredentialService                                      (track A)
-  src/connector/**        ConnectorService + 4 connectors + runner               (track B)
+  src/connector/**        ConnectorService + 5 connectors + runner               (track B)
   src/board/**, index.ts  board store, worktrees, runs, OpenCode agent, RPC      (track C)
 packages/desktop/plugins/lever   desktop UI: Board dialog + Credentials settings page   (track D)
 branding                  util/cli/desktop app identity, icons                   (track E)
@@ -50,13 +50,32 @@ The desktop calls `Server.RpcAsync("lever", method, input, { directory })` and l
 - One config dir per credential, pinned with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` or
   `GROK_HOME`, always an absolute path without `~` or a trailing slash. Scrub every inherited variable
   that could outrank it, then set the credential's own secret last.
-- Never set a config-dir variable to the user's default dir (`~/.claude` etc.).
+- Antigravity has no config-dir variable and keeps everything under `$HOME/.gemini`, so `HOME` itself is the
+  credential's dir, with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` so the login is a file there rather than in the
+  macOS Keychain, which is per user, not per HOME (the way Leverage isolates agy accounts). Because HOME moves,
+  the user's own git, gh, npm, cargo and docker config is pointed back to explicitly (`GIT_CONFIG_GLOBAL` only
+  when a global git config exists), never overriding what the parent already sets.
+- Never set a config-dir variable to the user's default dir (`~/.claude` etc.), nor agy's HOME to `~` or `~/.gemini`.
 - Exit status is never proof of success. Parse the output.
 - Verify never expires a credential on "could not tell" (`unavailable`). `unverified` never becomes `expired`.
 - Delete removes only the config dir the credential was allocated (`<LEVER_HOME>/credentials/<id>`), and for
   Claude only its suffixed keychain items. The user's unsuffixed `Claude Code-credentials` item is never touched.
-- Gemini is API-key only: Google ended Gemini CLI subscriptions for individuals on 2026-06-18.
+- Gemini CLI is API-key only: Google ended Gemini CLI subscriptions for individuals on 2026-06-18. A Google
+  subscription runs Antigravity instead.
 - Agents run with their CLI's auto-approve flag inside the card's worktree, as Vibe Kanban does. The card shows it.
+
+## Google's terms for subscriptions
+
+Leverage's [provider-terms research](https://github.com/yuric/leverage/blob/main/docs/research/provider-terms/README.md)
+(a snapshot of 2026-11-18, read by AI agents, not checked line by line by a person, not legal advice) reports
+that Google's Antigravity FAQ says headless mode is meant for direct scripting and CI, and that wrapping the CLI
+inside "third-party coding agents or applications", or automating account rotation, is not supported under
+consumer plans. The FAQ and the Antigravity Additional Terms say reaching the service through third-party
+software breaks the terms, which can lead to suspension, and Google recommends an API key for third-party
+agents. The documents do not say whether an app the account holder runs on their own machine counts as
+third-party; that research does not decide it, and neither does Lever. Lever runs only the official `agy`,
+leaves the login inside agy's own folder and never reads it. Anyone who wants the route Google recommends can
+use a Google API key credential (Gemini CLI) instead.
 
 ## Acceptance
 
