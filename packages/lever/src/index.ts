@@ -1,8 +1,101 @@
-// Placeholder wiring. Owned by the board track, which replaces this file.
+/**
+ * The Lever server plugin: wires the board, credentials and connectors into the `lever` RPC.
+ *
+ * OpenCode starts one instance of this plugin per Location. The services are shared by all of them: a run must outlive
+ * the Location that started it, and every Location of a repository shows the same board. Each instance lends the
+ * shared services its event publisher, its logger and its session API while it is alive.
+ */
 import { Plugin } from "@opencode/plugin/effect"
-import { Effect } from "effect"
+import { Model } from "@opencode/schema/model"
+import { AbsolutePath } from "@opencode/schema/schema"
+import { Session } from "@opencode/schema/session"
+import { Effect, Result, Stream } from "effect"
+import { BoardService } from "./board/service.js"
+import { makeHandlers } from "./board/handlers.js"
+import { OpencodeAgent } from "./board/opencode.js"
+import { makeConnectorService } from "./connector/index.js"
+import { Lever, LeverError } from "./contract.js"
+import { makeCredentialService } from "./credential/index.js"
+
+interface Instance {
+  readonly directory: string
+  readonly emit: (event: BoardService.Changed) => void
+  readonly warn: (message: string, cause: unknown) => void
+  readonly host: OpencodeAgent.Host
+}
+
+// Created on first activation rather than at import, so loading the module has no side effects.
+let shared: ReturnType<typeof makeShared> | undefined
+
+function makeShared() {
+  const instances: Instance[] = []
+  // The most recent live instance serves shared work; any of them reaches the process-wide bus and sessions.
+  const latest = () => instances.at(-1)
+  const credentials = makeCredentialService()
+  const connectors = makeConnectorService()
+  const native = OpencodeAgent.make(() => latest()?.host)
+  // Prefer the repository's own Location, so a board event is not attributed to a card worktree's Location.
+  const notify = (event: BoardService.Changed) =>
+    (instances.findLast((instance) => instance.directory === event.root) ?? latest())?.emit(event)
+  const board = BoardService.make({
+    credentials,
+    connectors,
+    native,
+    notify,
+    warn: (message, cause) => latest()?.warn(message, cause),
+  })
+  return { instances, native, services: { board, credentials, connectors, notify } }
+}
 
 export default Plugin.define({
   id: "lever",
-  effect: () => Effect.void,
+  effect: Effect.fn("Lever.Plugin")(function* (ctx) {
+    const run = Effect.runPromiseWith(yield* Effect.context<never>())
+    const lever = (shared ??= makeShared())
+    const rpc = yield* ctx.rpc.register(Lever.Definition, makeHandlers(lever.services, ctx.location.directory)).pipe(Effect.orDie)
+
+    const instance: Instance = {
+      directory: ctx.location.directory,
+      emit: (event) =>
+        void run(
+          rpc.events
+            .emit("changed", event)
+            .pipe(Effect.catchCause((cause) => Effect.logWarning("failed to publish a Lever change", { event, cause }))),
+        ),
+      warn: (message, cause) => void run(Effect.logWarning(message, { cause })),
+      host: {
+        create: (input) =>
+          run(
+            ctx.session.create({
+              title: input.title,
+              location: { directory: AbsolutePath.make(input.directory) },
+              model: input.model === undefined ? undefined : modelRef(input.model),
+              // Board agents auto-approve inside their card's worktree, like the CLI connectors' own flags; nobody is
+              // watching the session to answer a permission prompt. See SECURITY.md.
+              permissions: [{ action: "*", resource: "*", effect: "allow" }],
+            }),
+          ).then((session) => session.id),
+        prompt: (sessionId, text) => run(ctx.session.prompt({ sessionID: Session.ID.make(sessionId), text })).then(() => undefined),
+        interrupt: (sessionId) =>
+          run(ctx.session.interrupt({ sessionID: Session.ID.make(sessionId) })).then((result) => result.interrupted),
+      },
+    }
+    yield* Effect.acquireRelease(
+      Effect.sync(() => lever.instances.push(instance)),
+      () => Effect.sync(() => lever.instances.splice(lever.instances.indexOf(instance), 1)),
+    )
+
+    yield* ctx.event
+      .subscribe({ types: OpencodeAgent.EVENT_TYPES })
+      .pipe(
+        Stream.runForEach((event) => Effect.sync(() => lever.native.dispatch(event))),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+  }),
 })
+
+function modelRef(model: string) {
+  const ref = Result.try(() => Model.Ref.parse(model))
+  if (Result.isFailure(ref)) throw new LeverError("invalid", `${model} is not an OpenCode model; use provider/model`)
+  return ref.success
+}
