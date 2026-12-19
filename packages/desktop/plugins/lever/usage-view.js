@@ -133,23 +133,14 @@ function limitPill(I18n, now, usage) {
 function statusLines(I18n, now, credential, usage, load) {
     const lines = [];
     const signedOut = isSignedOut(credential, usage);
-    const limited = limitedState(usage);
     if (credential.kind === "api_key") {
         if (signedOut) {
             lines.push({ text: "This key no longer works. Verify it, or set a new secret.", tone: "danger" });
-        } else if (usage && usage.state === "ok") {
-            // A key whose provider reports use (OpenRouter): the table and tiles above carry the figures.
-            lines.push({ text: limited ? "At its spend limit." : "Key accepted.", tone: limited ? "danger" : "base" });
-        } else if (usage && usage.state === "unavailable") {
-            lines.push({ text: `Unavailable.${usage.detail ? ` ${usage.detail}` : ""}`, tone: "base" });
-        } else {
-            lines.push({ text: "Usage is not reported for API keys.", tone: "faint" });
         }
-        if (usage && usage.state === "ok" && now - usage.readAt > STALE_MS) {
-            lines.push({ text: `Last read ${ageText(I18n, now, usage.readAt)}.`, tone: "faint" });
-        }
+        lines.push({ text: "Usage is not reported for API keys.", tone: "faint" });
         return lines;
     }
+    const limited = limitedState(usage);
     if (signedOut) {
         lines.push({ text: "Not signed in.", tone: "danger" });
     } else if (limited) {
@@ -165,6 +156,31 @@ function statusLines(I18n, now, credential, usage, load) {
         lines.push({ text: "Reading usage…", tone: "faint" });
     }
     if (usage && now - usage.readAt > STALE_MS) {
+        lines.push({ text: `Last read ${ageText(I18n, now, usage.readAt)}.`, tone: "faint" });
+    }
+    return lines;
+}
+
+/**
+ * The line under a provider connected in OpenCode (`OpencodeUsage.usage`), then how old the reading is when it is
+ * stale. These keys are not Lever's credentials: nothing here tells the user to verify or replace them.
+ */
+function providerLines(I18n, now, label, usage) {
+    if (!usage) {
+        return [{ text: "Reading usage…", tone: "faint" }];
+    }
+    const lines = [];
+    if (usage.state === "ok") {
+        const limited = limitedState(usage);
+        lines.push({ text: limited ? "At its spend limit." : "Key accepted.", tone: limited ? "danger" : "base" });
+    } else if (usage.state === "signed_out") {
+        lines.push({ text: `${label} refused this key.`, tone: "danger" });
+    } else if (usage.state === "unavailable") {
+        lines.push({ text: `Unavailable.${usage.detail ? ` ${usage.detail}` : ""}`, tone: "base" });
+    } else {
+        lines.push({ text: usage.detail || "Usage is not reported for this connection.", tone: "faint" });
+    }
+    if (now - usage.readAt > STALE_MS) {
         lines.push({ text: `Last read ${ageText(I18n, now, usage.readAt)}.`, tone: "faint" });
     }
     return lines;
@@ -229,4 +245,4 @@ function figures(credentialId, usage) {
     );
 }
 
-module.exports = { dotColor, limitPill, statusLines, table, figures };
+module.exports = { dotColor, limitPill, statusLines, providerLines, table, figures };

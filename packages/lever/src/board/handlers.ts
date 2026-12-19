@@ -15,11 +15,8 @@ export interface Services {
   readonly notify: (event: BoardService.Changed) => void
 }
 
-/**
- * Lever's built-in agent, listed with the CLI connectors. It runs on OpenCode's own providers, or on an OpenRouter API
- * key credential through the provider Lever registers for it (openrouter/provider.ts).
- */
-export const OPENCODE: ConnectorInfo = { id: "opencode", label: "OpenCode", provider: "openrouter", installed: true, kinds: ["api_key"] }
+/** Lever's built-in agent, listed with the CLI connectors. */
+export const OPENCODE: ConnectorInfo = { id: "opencode", label: "OpenCode", installed: true, kinds: [] }
 
 export function makeHandlers(services: Services, directory: string): RpcHandlers<typeof Lever.Definition> {
   const board = services.board
@@ -45,6 +42,8 @@ export function makeHandlers(services: Services, directory: string): RpcHandlers
     "credentials.delete": (input, context) => call(context, () => credentials.delete(input.id).then(credentialsChanged)),
     "credentials.usage": (input, context) =>
       call(context, async () => ({ usage: input.refresh ? await services.usage.refresh(input.ids) : await services.usage.list(input.ids) })),
+    "opencode.usage": (input, context) =>
+      call(context, async () => ({ providers: await services.usage.opencode({ refresh: input.refresh }) })),
 
     "board.get": (_, context) => call(context, async () => ({ board: await board.get(directory) })),
     "board.setBase": (input, context) => call(context, async () => ({ board: await board.setBase(directory, input.baseBranch) })),

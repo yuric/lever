@@ -4,11 +4,8 @@ import { LeverError } from "../src/contract.js"
 import { makeHandlers, OPENCODE, type Services } from "../src/board/handlers.js"
 import { BoardRuns } from "../src/board/runs.js"
 import { BoardService } from "../src/board/service.js"
-import { makeCredentialService } from "../src/credential/index.js"
-import { OpenRouterProvider } from "../src/openrouter/provider.js"
 import { makeUsageService } from "../src/usage/index.js"
 import { fakeConnectors, fakeCredentials, initRepo, isolatedHome, tempDir } from "./fixtures/board/helpers.js"
-import { fakeRunner } from "./fixtures/credential/helpers.js"
 import { fakeOpenRouter, reply } from "./fixtures/openrouter/helpers.js"
 
 isolatedHome()
@@ -32,7 +29,7 @@ function services(overrides: Partial<Services> = {}) {
     warn: () => undefined,
     registry: BoardRuns.makeRegistry(),
   })
-  const usage = { list: async () => [], refresh: async () => [] }
+  const usage = { list: async () => [], refresh: async () => [], opencode: async () => [] }
   return { events, value: { board, credentials, connectors, usage, notify, ...overrides } }
 }
 
@@ -90,11 +87,11 @@ describe("lever RPC handlers", () => {
     })
   })
 
-  test("connectors.list adds the built-in OpenCode agent, which also runs on an OpenRouter API key", async () => {
+  test("connectors.list adds the built-in OpenCode agent, which takes no credential", async () => {
     const handlers = makeHandlers(services().value, "/")
     const result = await Effect.runPromise(handlers["connectors.list"]({}, context))
-    expect(result.connectors[0]).toEqual({ id: "opencode", label: "OpenCode", provider: "openrouter", installed: true, kinds: ["api_key"] })
     expect(result.connectors[0]).toEqual(OPENCODE)
+    expect(OPENCODE).toEqual({ id: "opencode", label: "OpenCode", installed: true, kinds: [] })
     expect(result.connectors.map((connector) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
   })
 
@@ -114,6 +111,7 @@ describe("lever RPC handlers", () => {
     const usage = {
       list: async (ids?: readonly string[]) => (calls.push(`list ${ids}`), [reading("stored")]),
       refresh: async (ids?: readonly string[]) => (calls.push(`refresh ${ids}`), [reading("fresh")]),
+      opencode: async () => [],
     }
     const handlers = makeHandlers(services({ usage }).value, "/")
     const listed = await Effect.runPromise(handlers["credentials.usage"]({ ids: ["a"] }, context))
@@ -137,56 +135,42 @@ describe("lever RPC handlers", () => {
   })
 })
 
-describe("an OpenRouter key over RPC", () => {
+describe("opencode.usage over RPC", () => {
   const endpoint = fakeOpenRouter()
-  const KEY = "sk-or-v1-lever-fake-not-a-key"
-  const OTHER = "sk-or-v1-lever-second-fake"
+  const KEY = "sk-or-v1-lever-fake-opencode-key"
 
-  test("a create, rename or delete refreshes OpenCode's providers, and the key is in no answer or event", async () => {
-    const credentials = makeCredentialService({ run: fakeRunner({}).run, platform: "linux", openrouterURL: endpoint.url })
-    const reloads: string[] = []
-    const providers = OpenRouterProvider.make({ credentials, reload: () => void reloads.push("reload"), warn: () => undefined })
-    const refreshes: Promise<void>[] = []
-    const base = services({ credentials })
-    // As index.ts wires it: a notification of the credentials scope refreshes the providers.
-    const notify = (event: BoardService.Changed) => {
-      base.events.push(event)
-      if (event.scope === "credentials") refreshes.push(providers.refresh())
-    }
-    const usage = makeUsageService({ credentials, connectors: base.value.connectors, notify, warn: () => undefined, openrouterURL: endpoint.url })
-    const handlers = makeHandlers({ ...base.value, credentials, usage, notify }, "/")
-    const settled = async <A>(effect: Effect.Effect<A, unknown>) => {
-      const answer = await Effect.runPromise(effect)
-      await Promise.all(refreshes.splice(0))
-      return answer
-    }
+  test("the OpenRouter key connected in OpenCode: its reading under its source, read now only on refresh, never the key", async () => {
+    const base = services()
+    const opencodeKeys = { openrouter: async () => ({ key: KEY, source: "OPENROUTER_API_KEY", connection: "env:OPENROUTER_API_KEY" }) }
+    const { credentials, connectors, notify } = base.value
+    const usage = makeUsageService({ credentials, connectors, notify, warn: () => undefined, opencodeKeys, openrouterURL: endpoint.url })
+    const handlers = makeHandlers({ ...base.value, usage }, "/")
     endpoint.reply = await reply("key-limited")
 
-    const created = await settled(handlers["credentials.create"]({ provider: "openrouter", kind: "api_key", label: "Work", secret: KEY }, context))
-    const id = created.credential.id
-    expect(reloads).toHaveLength(1)
-    const answers: unknown[] = [
-      created,
-      await settled(handlers["credentials.list"]({}, context)),
-      await settled(handlers["credentials.verify"]({ id }, context)),
-      await settled(handlers["credentials.usage"]({ ids: [id], refresh: true }, context)),
-      await settled(handlers["connectors.list"]({}, context)),
-    ]
-    expect(reloads).toHaveLength(1)
-    // A new key changes nothing registered (the request hook reads the key), so only the rename reloads.
-    answers.push(await settled(handlers["credentials.setSecret"]({ id, secret: OTHER }, context)))
-    expect(reloads).toHaveLength(1)
-    answers.push(await settled(handlers["credentials.rename"]({ id, label: "Personal" }, context)))
-    expect(reloads).toHaveLength(2)
-    answers.push(await settled(handlers["credentials.delete"]({ id }, context)))
-    expect(reloads).toHaveLength(3)
-
-    expect(answers[2]).toMatchObject({ ok: true, credential: { status: "active" } })
-    expect(answers[3]).toMatchObject({ usage: [{ credentialId: id, state: "ok" }] })
-    // OpenRouter saw both keys; nothing Lever answered or published holds either.
-    expect(endpoint.requests.map((request) => request.authorization)).toEqual([`Bearer ${KEY}`, `Bearer ${KEY}`])
-    const published = JSON.stringify({ answers, events: base.events })
-    expect(published).not.toContain(KEY)
-    expect(published).not.toContain(OTHER)
+    const refreshed = await Effect.runPromise(handlers["opencode.usage"]({ refresh: true }, context))
+    expect(refreshed).toEqual({
+      providers: [
+        {
+          provider: "openrouter",
+          label: "OpenRouter",
+          source: "OPENROUTER_API_KEY",
+          usage: {
+            credentialId: "opencode:openrouter",
+            state: "ok",
+            readAt: expect.any(Number),
+            limits: [{ label: "Credit limit", window: "spend", percent: 12.5 }],
+            figures: [
+              { label: "Credits used", value: "$12.50" },
+              { label: "Credits remaining", value: "$87.50" },
+            ],
+          },
+        },
+      ],
+    })
+    // Fresh, so listing answers from the store without asking OpenRouter again.
+    const listed = await Effect.runPromise(handlers["opencode.usage"]({}, context))
+    expect(listed).toEqual(refreshed)
+    expect(endpoint.requests).toEqual([{ method: "GET", path: "/api/v1/key", authorization: `Bearer ${KEY}` }])
+    expect(JSON.stringify({ refreshed, listed, events: base.events })).not.toContain(KEY)
   })
 })

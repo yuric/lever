@@ -2,7 +2,7 @@
  * OpenRouter's key endpoint, `GET /api/v1/key` with the key as a bearer token: whether OpenRouter accepts the key, and
  * how much credit it has used against its own limit. It is the one direct provider call Lever makes, and it is only
  * ever made with an OpenRouter API key, which is what the endpoint is for; no subscription token is sent anywhere.
- * Verify asks it whether the key works, usage reads its credits.
+ * Usage reads the credits of the OpenRouter key connected in OpenCode itself here.
  *
  * Adapted from Leverage (MIT): its OpenRouter key check and reader (TokenReaders.swift). Response fields follow
  * OpenRouter's API reference for "Get current API key".

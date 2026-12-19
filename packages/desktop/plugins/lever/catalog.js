@@ -15,7 +15,6 @@ const TOKEN_CHOICES = Object.freeze([
     Object.freeze({ provider: "openai", kind: "api_key", label: "OpenAI" }),
     Object.freeze({ provider: "google", kind: "api_key", label: "Gemini" }),
     Object.freeze({ provider: "xai", kind: "api_key", label: "xAI" }),
-    Object.freeze({ provider: "openrouter", kind: "api_key", label: "OpenRouter" }),
 ]);
 
 function create(env) {

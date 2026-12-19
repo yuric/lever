@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
-import type { CredentialUsage, UsageService } from "../src/contract.js"
+import type { CredentialUsage, OpencodeUsage, UsageService } from "../src/contract.js"
 import { AgentTools } from "../src/agent/tools.js"
 import { BoardRuns } from "../src/board/runs.js"
 import { BoardService } from "../src/board/service.js"
@@ -18,7 +18,6 @@ async function setup(options: { usage?: UsageService } = {}) {
   const credentials = fakeCredentials([
     { ...credential("cred_claude", "anthropic"), accountEmail: "me@example.com", hasSecret: true, lastDetail: "probe said OK" },
     credential("cred_openai", "openai", "api_key"),
-    { ...credential("cred_router", "openrouter", "api_key"), hasSecret: true },
   ])
   const board = BoardService.make({
     credentials,
@@ -69,16 +68,24 @@ describe("agent tools", () => {
     expect(JSON.stringify(t.tools.map((tool) => tool.inputSchema))).not.toContain("$ref")
 
     const reading: CredentialUsage = { credentialId: "cred_claude", state: "ok", readAt: 1, limits: [], figures: [] }
+    const routed: OpencodeUsage = {
+      provider: "openrouter",
+      label: "OpenRouter",
+      source: "OPENROUTER_API_KEY",
+      usage: { credentialId: "opencode:openrouter", state: "ok", readAt: 1, limits: [], figures: [{ label: "Credits used", value: "$1.00" }] },
+    }
     const asked: string[] = []
     const usage: UsageService = {
       list: async (ids) => (asked.push(`list ${ids ?? "all"}`), [reading]),
       refresh: async (ids) => (asked.push(`refresh ${ids ?? "all"}`), [reading]),
+      opencode: async (options) => (asked.push(`opencode ${options?.refresh ?? false}`), [routed]),
     }
     const withUsage = await setup({ usage })
     expect(withUsage.tools.at(-1)?.name).toBe("usage")
-    expect(await withUsage.ok("usage", {})).toEqual({ usage: [reading] })
+    // The credentials' readings, and the credit use of the OpenRouter key connected in OpenCode itself.
+    expect(await withUsage.ok("usage", {})).toEqual({ usage: [reading], opencode: [routed] })
     await withUsage.ok("usage", { ids: ["cred_claude"], refresh: true })
-    expect(asked).toEqual(["list all", "refresh cred_claude"])
+    expect(asked).toEqual(["list all", "opencode false", "refresh cred_claude", "opencode true"])
   })
 
   test("the board lists cards by column and order with their latest run, and knows the caller's own card", async () => {
@@ -175,12 +182,11 @@ describe("agent tools", () => {
     const t = await setup()
     const connectors = (await t.ok("connectors", {})).connectors
     expect(connectors.map((connector: { id: string }) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
-    // OpenCode's own agent also runs on an OpenRouter API key.
-    expect(connectors[0]).toEqual({ id: "opencode", label: "OpenCode", provider: "openrouter", installed: true, kinds: ["api_key"] })
+    // OpenCode's own agent takes no credential: it runs on the providers connected in OpenCode itself.
+    expect(connectors[0]).toEqual({ id: "opencode", label: "OpenCode", installed: true, kinds: [] })
     expect((await t.ok("credentials", {})).credentials).toEqual([
       { id: "cred_claude", provider: "anthropic", kind: "subscription", label: "cred_claude", status: "active", email: "me@example.com" },
       { id: "cred_openai", provider: "openai", kind: "api_key", label: "cred_openai", status: "active", email: null },
-      { id: "cred_router", provider: "openrouter", kind: "api_key", label: "cred_router", status: "active", email: null },
     ])
     expect(t.tools.some((tool) => /secret|login|verify/.test(tool.name))).toBe(false)
   })

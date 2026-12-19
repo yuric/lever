@@ -1,7 +1,8 @@
 /**
- * OpenRouter key usage, from OpenRouter's key endpoint (openrouter/key.ts) rather than a CLI: the credits the key has
- * used and, when the key has a credit limit of its own, how much of that limit. Adapted from Leverage (MIT): its
- * OpenRouter reader (TokenReaders.swift), whose limit share is likewise taken from what is left of the limit.
+ * OpenRouter key usage, from OpenRouter's key endpoint (openrouter/key.ts) rather than a CLI: the credits the key
+ * connected in OpenCode itself has used and, when the key has a credit limit of its own, how much of that limit. The
+ * usage service asks OpenCode for that key on each read (OpencodeKeys in contract.ts). Adapted from Leverage (MIT):
+ * its OpenRouter reader (TokenReaders.swift), whose limit share is likewise taken from what is left of the limit.
  */
 export * as OpenRouterUsage from "./openrouter.js"
 
@@ -59,5 +60,5 @@ export async function read(key: string, options: { readonly baseURL?: string; re
   const answer = await OpenRouterKey.read(key, options)
   if (answer.type === "ok") return parse(answer.data)
   if (answer.type === "failed") return unavailable(`OpenRouter usage could not be read: ${answer.detail}.`)
-  return signedOut(`OpenRouter refused this credential's key (HTTP ${answer.status}).`)
+  return signedOut(`OpenRouter refused this key (HTTP ${answer.status}).`)
 }

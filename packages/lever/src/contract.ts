@@ -8,13 +8,12 @@
  *   paths.ts             — Lever's on-disk layout under LEVER_HOME
  *   credential/**        — credentials: engines, store, spawn env, verify, login command, delete
  *   connector/**         — one connector per outside CLI: argv, line parser, detect; plus the process runner
- *   usage/**             — reads each subscription credential's usage limits through its own CLI, and each
- *                          OpenRouter key's credits at OpenRouter's key endpoint
- *   openrouter/**        — OpenRouter's key endpoint, and one OpenCode provider per OpenRouter credential
+ *   usage/**             — reads each subscription credential's usage limits through its own CLI, and the credit use
+ *                          of the OpenRouter key connected in OpenCode itself, at OpenRouter's key endpoint
+ *   openrouter/**        — OpenRouter's key endpoint (`GET /api/v1/key`)
  *   agent/**             — the board as MCP tools for agents: socket endpoint, MCP handler, per-CLI wiring, bridge
  *   board/**             — cards, worktrees, runs, the native OpenCode agent, RPC handlers
- *   index.ts             — the server plugin that wires board + credential + connector + usage + agent into RPC,
- *                          and the OpenRouter providers into OpenCode
+ *   index.ts             — the server plugin that wires board + credential + connector + usage + agent into RPC
  */
 export * as Lever from "./contract.js"
 
@@ -25,10 +24,11 @@ import { optional } from "@opencode/schema/schema"
 // ─── Providers and credentials ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * `openrouter` has API keys only and no official CLI: an OpenRouter key runs Lever's own OpenCode agent, through an
- * OpenCode provider Lever registers for that credential (`lever-<credential id>`), the way Leverage runs API tokens
- * through OpenCode. Lever checks the key and reads its credit use at OpenRouter's key endpoint (`GET /api/v1/key`),
- * which is made for API keys; a subscription token is never sent anywhere.
+ * `openrouter` is retired: Lever 0.1.1 saved OpenRouter API keys as credentials of its own, and OpenRouter now runs on
+ * the key connected in OpenCode itself (see `OpencodeUsage`). A saved one still lists, so the user can see it and
+ * delete it (which removes its stored key); it cannot be created, re-keyed, signed in, verified or run, and its usage
+ * reads `unsupported` with a note saying so. No other provider may be retired without the same care: a provider
+ * dropped from this list makes every credentials.json that holds one unreadable.
  */
 export const Provider = Schema.Literals(["anthropic", "openai", "google", "xai", "openrouter"])
 export type Provider = typeof Provider.Type
@@ -105,8 +105,7 @@ export type UsageFigure = typeof UsageFigure.Type
  *   ok          — the CLI answered with figures (`limits` may still be empty when the plan has none)
  *   signed_out  — the CLI says nothing is signed in to this credential's config dir
  *   unavailable — could not find out (CLI missing, timeout, unparseable answer); never blanks other credentials
- *   unsupported — nothing to read: API keys are billed per token and publish no limit windows (OpenRouter keys are
- *                 the exception: their key endpoint reports credits used against the key's own limit)
+ *   unsupported — nothing to read: API keys are billed per token and publish no limit windows
  */
 export const UsageState = Schema.Literals(["ok", "signed_out", "unavailable", "unsupported"])
 export type UsageState = typeof UsageState.Type
@@ -126,6 +125,29 @@ export const CredentialUsage = Schema.Struct({
 })
 export type CredentialUsage = typeof CredentialUsage.Type
 
+/**
+ * A provider connected in OpenCode itself (Settings → Providers) whose usage Lever reads. Only OpenRouter today: its
+ * key endpoint (`GET https://openrouter.ai/api/v1/key`) reports the key's credits used against its own limit. Lever
+ * never stores, copies or shows that key: it asks OpenCode for the active connection on each read, in OpenCode's own
+ * order (the active saved connection, which may be an env var such as OPENROUTER_API_KEY, then a key in OpenCode's
+ * config). Cards use it through OpenCode's own `openrouter` provider, as model `openrouter/<OpenRouter model id>`.
+ */
+export const OpencodeProviderId = Schema.Literals(["openrouter"])
+export type OpencodeProviderId = typeof OpencodeProviderId.Type
+
+export const OpencodeUsage = Schema.Struct({
+  provider: OpencodeProviderId,
+  label: Schema.String, // "OpenRouter"
+  /**
+   * Where OpenCode's active key comes from, for the page: the saved connection's label, the env var's name, or
+   * "OpenCode config". Absent when OpenCode has no key for this provider; then `usage` is absent too.
+   */
+  source: optional(Schema.String),
+  /** `credentialId` is `opencode:<provider>`. `unsupported` for a connection that is not an API key (OAuth). */
+  usage: optional(CredentialUsage),
+})
+export type OpencodeUsage = typeof OpencodeUsage.Type
+
 // ─── Connectors (outside CLIs) and runs ─────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -139,14 +161,11 @@ export type CliConnectorId = Exclude<ConnectorId, "opencode">
 export const ConnectorInfo = Schema.Struct({
   id: ConnectorId,
   label: Schema.String, // "Claude Code", "Codex", "Gemini CLI", "Antigravity", "Grok Build", "OpenCode"
-  provider: optional(Provider), // opencode: "openrouter", the only provider whose credentials it can run on
+  provider: optional(Provider), // absent for opencode
   installed: Schema.Boolean,
   version: optional(Schema.String),
   path: optional(Schema.String),
-  /**
-   * Credential kinds this connector can run under. opencode: `["api_key"]`, but a credential is optional there:
-   * without one it uses OpenCode's own providers.
-   */
+  /** Credential kinds this connector can run under. Empty for opencode, which uses OpenCode's own providers. */
   kinds: Schema.Array(CredentialKind),
 })
 export type ConnectorInfo = typeof ConnectorInfo.Type
@@ -214,13 +233,12 @@ export type CardStatus = typeof CardStatus.Type
 
 export const AgentChoice = Schema.Struct({
   connector: ConnectorId,
-  /**
-   * Required for every connector except `opencode`. Must match the connector's provider. For `opencode` it is optional:
-   * an OpenRouter credential makes the card run on that key, and then `model` is required and is an OpenRouter model
-   * id such as `anthropic/claude-sonnet-4.5`.
-   */
+  /** Required for every connector except `opencode`. Must match the connector's provider. */
   credentialId: optional(Schema.String),
-  /** The CLI's own model name, or for `opencode` without a credential an OpenCode `provider/model`. */
+  /**
+   * The CLI's own model name, or for `opencode` an OpenCode `provider/model`, such as
+   * `openrouter/anthropic/claude-sonnet-4.5` on the OpenRouter key connected in OpenCode's Settings → Providers.
+   */
   model: optional(Schema.String),
 })
 export type AgentChoice = typeof AgentChoice.Type
@@ -320,6 +338,12 @@ export const Definition = Rpc.define({
       output: Schema.Struct({ usage: Schema.Array(CredentialUsage) }),
       errors,
     },
+    /** Usage of providers connected in OpenCode itself (OpenRouter). `refresh` reads now; otherwise stale (>9 min) re-reads in the background. */
+    "opencode.usage": {
+      input: Schema.Struct({ refresh: optional(Schema.Boolean) }),
+      output: Schema.Struct({ providers: Schema.Array(OpencodeUsage) }),
+      errors,
+    },
 
     // Board
     "board.get": { input: Schema.Struct({}), output: Schema.Struct({ board: Board }), errors },
@@ -405,7 +429,6 @@ export interface CredentialService {
   /**
    * The full environment a CLI needs to run as this credential and nobody else: pins the config dir, scrubs every
    * inherited variable that could outrank it, then sets the credential's own secret. Verify and runs share it.
-   * For an OpenRouter credential, which runs no CLI, it is just `{ OPENROUTER_API_KEY }`.
    */
   spawnEnv(id: string): Promise<SpawnEnv>
 }
@@ -441,6 +464,27 @@ export interface UsageService {
   list(ids?: readonly string[]): Promise<CredentialUsage[]>
   /** Reads now (at most 4 at a time, 15 s each), stores and returns the readings. */
   refresh(ids?: readonly string[]): Promise<CredentialUsage[]>
+  /**
+   * Providers connected in OpenCode itself, with their stored reading. `refresh` reads now; otherwise a missing or
+   * stale (>9 min) reading, or one read from another connection than the active one, is re-read in the background.
+   */
+  opencode(options?: { readonly refresh?: boolean }): Promise<OpencodeUsage[]>
+}
+
+/** OpenCode's active key for a provider connected in OpenCode itself, read fresh on each call. */
+export interface OpencodeKey {
+  /** An API key, or `undefined` for a connection that is not one (OAuth): usage reads `unsupported` then. */
+  readonly key: string | undefined
+  /** For the page: the connection's label, the env var's name, or "OpenCode config". Never the key. */
+  readonly source: string
+  /** Identifies the connection (`credential:<id>`, `env:<name>` or `config`), so a switch makes the reading stale. Never the key. */
+  readonly connection: string
+}
+
+/** How the usage service reaches OpenCode's connections; the plugin implements it through `ctx.integration`. */
+export interface OpencodeKeys {
+  /** `undefined` when OpenCode has no OpenRouter key. */
+  openrouter(): Promise<OpencodeKey | undefined>
 }
 
 /** Per-line parser state a connector may keep between lines of one run (tool ids, partial text). */
