@@ -32,12 +32,20 @@ case ${1:-} in
     security set-keychain-settings -lut 21600 "$keychain"
     security unlock-keychain -p "$password" "$keychain"
     security import "$work/cert.p12" -k "$keychain" -f pkcs12 -P "${APPLE_DEVELOPER_ID_P12_PASSWORD:-}" \
-      -T /usr/bin/codesign -T /usr/bin/security > /dev/null
+      -T /usr/bin/codesign -T /usr/bin/security > /dev/null ||
+      { echo "couldn't import APPLE_DEVELOPER_ID_P12 (is APPLE_DEVELOPER_ID_P12_PASSWORD its password?)" >&2; exit 1; }
     rm -f "$work/cert.p12"
     # Apple's Developer ID intermediates, from apple.com/certificateauthority: the runner image may lack the one
-    # that issued this certificate (the original CA or G2), and without it codesign can't build the chain.
+    # that issued this certificate (the original CA or G2), and without it codesign can't build the chain. A .p12
+    # may already carry it, and a keychain refuses the same certificate twice.
+    have=$(security find-certificate -a -Z "$keychain" | sed -n 's/^SHA-256 hash: //p')
     for ca in "$certs"/DeveloperIDCA.pem "$certs"/DeveloperIDG2CA.pem; do
-      security import "$ca" -k "$keychain" > /dev/null
+      sha=$(openssl x509 -in "$ca" -outform der | shasum -a 256 | cut -c1-64 | tr 'a-f' 'A-F')
+      if grep -qx "$sha" <<< "$have"; then
+        echo "the .p12 already holds ${ca##*/}" >&2
+      else
+        security import "$ca" -k "$keychain" > /dev/null || { echo "couldn't import ${ca##*/}" >&2; exit 1; }
+      fi
     done
     # codesign reaches the private key without a prompt.
     security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
