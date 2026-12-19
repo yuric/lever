@@ -19,7 +19,9 @@ import path from "node:path"
 
 export function home() {
   const fromEnv = process.env.LEVER_HOME
-  return path.resolve(fromEnv && fromEnv.length > 0 ? fromEnv : path.join(os.homedir(), ".lever"))
+  if (!fromEnv) return path.join(os.homedir(), ".lever")
+  // A quoted `LEVER_HOME="~/x"` reaches us unexpanded; read `~` as the home directory, not a folder named `~`.
+  return path.resolve(fromEnv === "~" || fromEnv.startsWith("~/") ? path.join(os.homedir(), fromEnv.slice(1)) : fromEnv)
 }
 
 export const credentialsFile = () => path.join(home(), "credentials.json")
