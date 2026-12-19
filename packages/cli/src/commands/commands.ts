@@ -299,6 +299,20 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("board", {
+      description: "Lever's Kanban board",
+      commands: [
+        Spec.make("mcp", {
+          description: "Serve the board's tools over MCP on stdio, through the running Lever server (for agent CLIs)",
+          params: {
+            home: Flag.String("home").pipe(
+              Flag.withDescription("Lever's data folder (default: LEVER_HOME, else ~/.lever)"),
+              Flag.optional,
+            ),
+          },
+        }),
+      ],
+    }),
     Spec.make("plugin", {
       description: "Manage plugins",
       commands: [

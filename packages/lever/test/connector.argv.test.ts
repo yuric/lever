@@ -4,6 +4,7 @@ import { antigravity, claude, codex, gemini, grok } from "../src/connector/index
 import { CONTINUE_NOTE } from "../src/connector/gemini.js"
 
 const base = { cwd: "/work/wt", env: {}, prompt: "fix the bug" }
+const mcp: McpServer = { name: "lever", command: "/opt/lever/bin/lever", args: ["board", "mcp", "--home", "/h/.lever"], env: {} }
 
 describe("claude argv", () => {
   test("fresh run", () => {
@@ -19,6 +20,16 @@ describe("claude argv", () => {
   test("a prompt starting with - comes after --", () => {
     const argv = claude.argv({ ...base, prompt: "--help me" })
     expect(argv.slice(-2)).toEqual(["--", "--help me"])
+  })
+  test("the board's MCP config file goes right before --, and only when there is one", () => {
+    expect(claude.argv({ ...base, mcp: { ...mcp, configFile: "/h/.lever/runs/run_1.mcp.json" } }).slice(-4)).toEqual([
+      "--mcp-config",
+      "/h/.lever/runs/run_1.mcp.json",
+      "--",
+      "fix the bug",
+    ])
+    expect(claude.argv({ ...base, mcp })).not.toContain("--mcp-config")
+    expect(claude.argv({ ...base, mcp: { ...mcp, configFile: "/c.json" } })).not.toContain("--strict-mcp-config")
   })
 })
 
@@ -36,6 +47,27 @@ describe("codex argv", () => {
   test("a prompt starting with - comes after --", () => {
     expect(codex.argv({ ...base, prompt: "-rf" }).slice(-2)).toEqual(["--", "-rf"])
     expect(codex.argv({ ...base, prompt: "-rf", resumeSessionId: "t" }).slice(-2)).toEqual(["--", "-rf"])
+  })
+  test("the board's MCP server as -c overrides, on fresh and resumed runs", () => {
+    const overrides = [
+      "-c",
+      'mcp_servers.lever.command="/opt/lever/bin/lever"',
+      "-c",
+      'mcp_servers.lever.args=["board","mcp","--home","/h/.lever"]',
+    ]
+    expect(codex.argv({ ...base, mcp }).slice(0, 6)).toEqual(["exec", ...overrides, "--json"])
+    expect(codex.argv({ ...base, mcp, resumeSessionId: "t" }).slice(0, 7)).toEqual(["exec", "resume", ...overrides, "--json"])
+  })
+  test("override values are TOML strings, whatever the path holds", () => {
+    const awkward = { ...mcp, command: '/opt/le ver/"q"/back\\slash', args: ["C:\\Users\\me", "tab\there"], env: { LEVER_X: 'a "b"' } }
+    expect(codex.argv({ ...base, mcp: awkward }).slice(1, 7)).toEqual([
+      "-c",
+      'mcp_servers.lever.command="/opt/le ver/\\"q\\"/back\\\\slash"',
+      "-c",
+      'mcp_servers.lever.args=["C:\\\\Users\\\\me","tab\\there"]',
+      "-c",
+      'mcp_servers.lever.env={"LEVER_X"="a \\"b\\""}',
+    ])
   })
 })
 
@@ -112,6 +144,20 @@ describe("antigravity mcpRegister", () => {
   })
   test("no env, no -e", () => {
     expect(antigravity.mcpRegister?.({ ...server, env: {}, args: [] })).toEqual(["mcp", "add", "lever", "--", server.command])
+  })
+})
+
+describe("mcpRegister", () => {
+  test("Gemini and Grok add the board as a user-scope stdio server; env flags come after the positionals", () => {
+    const withEnv = { ...mcp, env: { LEVER_HOME: "/h/.lever" } }
+    for (const connector of [gemini, grok]) {
+      expect(connector.mcpRegister?.(mcp)).toEqual(["mcp", "add", "-s", "user", "lever", "/opt/lever/bin/lever", "--", "board", "mcp", "--home", "/h/.lever"])
+      expect(connector.mcpRegister?.(withEnv).slice(5, 9)).toEqual(["/opt/lever/bin/lever", "-e", "LEVER_HOME=/h/.lever", "--"])
+    }
+  })
+  test("Claude Code and Codex take the server per run instead", () => {
+    expect(claude.mcpRegister).toBeUndefined()
+    expect(codex.mcpRegister).toBeUndefined()
   })
 })
 

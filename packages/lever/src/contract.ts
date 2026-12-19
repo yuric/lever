@@ -407,10 +407,11 @@ export interface StartInput {
  */
 export interface McpServer {
   readonly name: "lever"
-  /** Absolute path of the executable: the running lever CLI. */
+  /** Absolute path of the executable: the running lever CLI (in dev, the runtime that runs its entry script). */
   readonly command: string
+  /** Ends in `board mcp --home <LEVER_HOME>`; the bridge finds the server's socket from `<home>/agent/agent.json`. */
   readonly args: readonly string[]
-  /** Static values only: LEVER_HOME and LEVER_AGENT_SOCKET, absolute. Never a credential's secret. */
+  /** Static values only, never a credential's secret. Empty today: everything the bridge needs is in `args`. */
   readonly env: Readonly<Record<string, string>>
   /** Claude Code: a 0600 `{"mcpServers":{"lever":{...}}}` file written for this run, passed with `--mcp-config`. */
   readonly configFile?: string

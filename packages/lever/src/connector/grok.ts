@@ -88,4 +88,18 @@ export const grok: Connector = {
   },
 
   detect: () => detectBinary("grok"),
+
+  // `-s user` writes the credential's own $GROK_HOME/config.toml; `mcp add` adds or updates. Everything after `--` is
+  // the server's. `--always-approve` in argv covers MCP tools as well ("tool calls in general", per Grok's docs).
+  mcpRegister: (mcp) => [
+    "mcp",
+    "add",
+    "-s",
+    "user",
+    mcp.name,
+    mcp.command,
+    ...Object.entries(mcp.env).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
+    "--",
+    ...mcp.args,
+  ],
 }
