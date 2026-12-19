@@ -1,13 +1,14 @@
 name: lever-release
 
 # Builds the unsigned macOS (Apple Silicon) Lever.app and the standalone `lever` CLI with
-# script/lever/package-macos.sh. A pushed version tag (v0.1.0) also opens a draft GitHub release with
-# them attached; a manual run only builds and keeps the files as a workflow artifact.
+# script/lever/package-macos.sh. A pushed version tag (lever-v0.1.0) also opens a draft GitHub release with
+# them attached; a manual run only builds and keeps the files as a workflow artifact. Tags carry a lever-
+# prefix because clones that fetch OpenCode already have its v* tags.
 # See docs/lever/macos-release.md.
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["lever-v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -38,9 +39,9 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          version=${INPUT_VERSION:-${REF_NAME#v}}
+          version=${INPUT_VERSION:-${REF_NAME#lever-v}}
           printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || {
-            echo "::error::'$version' is not a version (tags look like v0.1.0)"
+            echo "::error::'$version' is not a version (tags look like lever-v0.1.0)"
             exit 1
           }
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -86,7 +87,7 @@ jobs:
 
   release:
     needs: macos
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/lever-v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

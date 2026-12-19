@@ -47,8 +47,11 @@ uploads the archives as a workflow artifact.
   attached. Review the draft and publish it from the Releases page:
 
   ```bash
-  git tag v0.1.0 && git push origin v0.1.0
+  git tag lever-v0.1.0 && git push origin refs/tags/lever-v0.1.0
   ```
+
+  Lever's tags are `lever-v<version>`. A clone that fetches OpenCode also has OpenCode's `v*` tags, and
+  `v0.1.0` there is an OpenCode release from 2025, so a plain `v0.1.0` would mean two different commits.
 
 Re-running the workflow for the same tag replaces the files on the existing release.
 
