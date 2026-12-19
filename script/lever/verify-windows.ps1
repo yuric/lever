@@ -398,7 +398,8 @@ Invoke-Uninstall $dirRoot 'dir' $activator
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($cliZip)
 try { $entries = @($zip.Entries | ForEach-Object FullName | Sort-Object) } finally { $zip.Dispose() }
-Expect (($entries -join ',') -eq 'LICENSE,lever.exe,NOTICE') "the CLI zip holds $($entries -join ', ')"
+$want = @('lever.exe', 'LICENSE', 'NOTICE')
+Expect ($entries.Count -eq $want.Count -and -not (Compare-Object $entries $want -CaseSensitive)) "the CLI zip holds $($entries -join ', ')"
 $unzipped = Join-Path $scratch 'cli'
 Expand-Archive -LiteralPath $cliZip -DestinationPath $unzipped -Force
 Expect-Machine (Join-Path $unzipped 'lever.exe')
