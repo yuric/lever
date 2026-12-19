@@ -115,6 +115,8 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
+// Lever: board, worktrees, outside-CLI connectors and credentials. See packages/lever.
+import LeverPlugin from "@lever/plugin"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
@@ -282,6 +284,7 @@ const post = [
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   BrowserPlugin,
+  LeverPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,
   ConfigFormatterPlugin.Plugin,
