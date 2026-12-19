@@ -7,7 +7,7 @@
  * start from measurements on older CLI versions; additions are marked with how they were found. Antigravity's
  * isolation follows Leverage's measured handling of agy. Adapted from Leverage (MIT).
  */
-import type { CredentialKind, Provider } from "../contract.js"
+import { LeverError, type CredentialKind, type Provider } from "../contract.js"
 
 export const STATUS_TIMEOUT_MS = 15_000
 export const PROBE_TIMEOUT_MS = 30_000
@@ -33,11 +33,16 @@ export type Engine = {
   scrub: string[]
 }
 
-/** The engine a credential runs on: a google subscription signs in through Antigravity, a google key runs Gemini CLI. */
-export const engineFor = (provider: Provider, kind: CredentialKind) =>
-  provider === "google" && kind === "subscription" ? antigravity : engines[provider]
+/** The providers that run an official CLI. OpenRouter runs none: its key runs Lever's own OpenCode agent. */
+export type CliProvider = Exclude<Provider, "openrouter">
 
-export const engines: Record<Provider, Engine> = {
+/** The engine a credential runs on: a google subscription signs in through Antigravity, a google key runs Gemini CLI. */
+export function engineFor(provider: Provider, kind: CredentialKind) {
+  if (provider === "openrouter") throw new LeverError("invalid", "OpenRouter runs no CLI; its key runs Lever's own OpenCode agent")
+  return provider === "google" && kind === "subscription" ? antigravity : engines[provider]
+}
+
+export const engines: Record<CliProvider, Engine> = {
   anthropic: {
     bin: "claude",
     configDirVar: "CLAUDE_CONFIG_DIR",

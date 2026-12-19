@@ -60,14 +60,14 @@ run tries again. A connector for another CLI that only reads servers from its ow
 | `lever_card_update`    | Title, description or agent.                                                                       |
 | `lever_card_move`      | To a column, before a card or at its end.                                                          |
 | `lever_card_delete`    | Card and run logs; worktree only with `removeWorktree`. Refused for your own card.                 |
-| `lever_card_start`     | Start the card's agent in its worktree, optionally with another agent `{connector, credentialId?, model?}`, which the card keeps, and a prompt. |
+| `lever_card_start`     | Start the card's agent in its worktree, optionally with another agent `{connector, credentialId?, model?}`, which the card keeps, and a prompt. `opencode` with an OpenRouter API key credential runs OpenCode's own agent on that key and needs an OpenRouter model id (`anthropic/claude-sonnet-4.5`). |
 | `lever_card_follow_up` | New prompt for a finished card, resuming its agent session.                                        |
 | `lever_card_stop`      | Stop a running card. Refused for your own card.                                                    |
 | `lever_card_log`       | A run's entries: the last `limit` (default 100, at most 500), or those after a `seq`.             |
 | `lever_card_diff`      | `git diff --stat` against the base branch, plus uncommitted files.                                 |
-| `lever_connectors`     | OpenCode's agent and each CLI: provider, credential kinds, installed.                              |
+| `lever_connectors`     | OpenCode's agent (provider `openrouter`, kind `api_key`) and each CLI: provider, credential kinds, installed. |
 | `lever_credentials`    | Saved credentials: id, provider, kind, label, status, account email. No secrets.                   |
-| `lever_usage`          | Usage limits per subscription credential. Only when Lever has a usage service.                     |
+| `lever_usage`          | Usage limits per subscription credential, and credits used per OpenRouter key. Only when Lever has a usage service. |
 
 ## Security boundary
 
@@ -85,7 +85,8 @@ run tries again. A connector for another CLI that only reads servers from its ow
   in the project. A board run's session allows everything, so the agent on a card is never held up by a prompt
   nobody is watching; the CLIs ask, or not, by their own rules and run with their auto-approve flags.
 - **The same agents as the board's.** `lever_card_start` starts exactly what the board's own Start does: an
-  official CLI under a saved credential, in the card's worktree, with its auto-approve flag. An agent can only
-  choose among the credentials the user has saved.
+  official CLI under a saved credential, or OpenCode's own agent on OpenCode's providers or a saved OpenRouter key,
+  in the card's worktree, with its auto-approve flag. An agent can only choose among the credentials the user has
+  saved.
 - **Config stays per credential.** Gemini and Grok registrations run with the credential's own environment, so they
   write only that credential's config dir, never the user's default one.

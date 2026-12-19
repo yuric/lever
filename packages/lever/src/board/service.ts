@@ -23,6 +23,7 @@ import {
   type SpawnEnv,
 } from "../contract.js"
 import { runCommand, type CommandRunner } from "../credential/system.js"
+import { OpenRouterProvider } from "../openrouter/provider.js"
 import { newId, runFile, runMcpFile, runsRoot } from "../paths.js"
 import { BoardGit } from "./git.js"
 import type { OpencodeAgent } from "./opencode.js"
@@ -166,11 +167,13 @@ export function make(deps: Dependencies) {
   /** Validates the card's agent and returns how to start it. CLI agents run as their credential and nobody else. */
   async function prepare(agent: AgentChoice, runId: string) {
     const model = agent.model
-    if (agent.connector === "opencode")
+    if (agent.connector === "opencode") {
+      const native = agent.credentialId === undefined ? model : await openRouterModel(agent.credentialId, model)
       return async (input: Launch) => {
-        const handle = await deps.native.start({ ...input, model })
+        const handle = await deps.native.start({ ...input, model: native })
         return { handle, opencodeSessionId: handle.sessionId }
       }
+    }
     if (!agent.credentialId) throw new LeverError("invalid", `Pick a credential for ${agent.connector}`)
     const credential = await deps.credentials.get(agent.credentialId)
     if (!credential) throw new LeverError("not_found", `Credential ${agent.credentialId} no longer exists`)
@@ -191,6 +194,21 @@ export function make(deps: Dependencies) {
         })
       return { handle, opencodeSessionId: undefined }
     }
+  }
+
+  /**
+   * OpenCode's own agent on an OpenRouter key runs on the OpenCode provider Lever registers for that credential, with
+   * an OpenRouter model id (`anthropic/claude-sonnet-4.5`) as the model.
+   */
+  async function openRouterModel(credentialId: string, model: string | undefined) {
+    const credential = await deps.credentials.get(credentialId)
+    if (!credential) throw new LeverError("not_found", `Credential ${credentialId} no longer exists`)
+    if (credential.provider !== "openrouter" || credential.kind !== "api_key")
+      throw new LeverError("invalid", `OpenCode runs on an OpenRouter API key, not a ${credential.provider} ${credential.kind} credential`)
+    if (!credential.hasSecret) throw new LeverError("invalid", `${credential.label} has no key stored; set its OpenRouter key first`)
+    const id = model?.trim()
+    if (!id) throw new LeverError("invalid", "Pick an OpenRouter model for this card, such as anthropic/claude-sonnet-4.5")
+    return `${OpenRouterProvider.providerId(credential.id)}/${id}`
   }
 
   /**

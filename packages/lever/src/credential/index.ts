@@ -1,7 +1,8 @@
 /**
  * Credentials: several per provider, each isolated in its own config dir under LEVER_HOME. Metadata lives in
  * credentials.json; a key or setup-token lives in the dir's `.lever-secret` (0600) and never leaves this module
- * except inside a child process environment.
+ * except inside a child process environment, or for an OpenRouter key, in the request to OpenRouter's key endpoint
+ * and the OpenCode provider Lever registers for it (see openrouter/provider.ts).
  */
 import { randomUUID } from "node:crypto"
 import fs from "node:fs/promises"
@@ -12,11 +13,18 @@ import { Credential, LeverError, type CredentialService, type CredentialStatus, 
 import { LeverPaths } from "../paths.js"
 import { engineFor, HOME_PASSTHROUGH, type Engine } from "./engines.js"
 import { deleteKeychainItems, keychainServices, runCommand, searchPath, type CommandRunner } from "./system.js"
-import { accountEmail, verifyCredential, type Verdict } from "./verify.js"
+import { accountEmail, verifyCredential, verifyOpenRouterKey, type Verdict } from "./verify.js"
 
 export type { CommandResult, CommandRunner } from "./system.js"
 
-export function makeCredentialService(options: { run?: CommandRunner; platform?: NodeJS.Platform } = {}): CredentialService {
+export function makeCredentialService(
+  options: {
+    run?: CommandRunner
+    platform?: NodeJS.Platform
+    /** Test seam: OpenRouter's API root (openrouter/key.ts), pointed at a local stand-in. */
+    openrouterURL?: string
+  } = {},
+): CredentialService {
   const run = options.run ?? runCommand
   const macos = (options.platform ?? process.platform) === "darwin"
 
@@ -33,11 +41,8 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
     async create(input) {
       const label = requireLabel(input.label)
       const secret = input.secret?.trim() || undefined
-      const engine = engineFor(input.provider, input.kind)
       if (input.kind === "api_key" && !secret) throw new LeverError("invalid", "an API key credential needs its key")
-      if (input.kind === "subscription" && secret && !engine.tokenVar) {
-        throw new LeverError("invalid", `${input.provider} subscriptions take no secret; sign in with the login command instead`)
-      }
+      if (input.kind === "subscription") requireSubscription(input.provider, secret)
       const id = LeverPaths.newId("cred")
       const configDir = LeverPaths.credentialDir(id)
       await fs.mkdir(LeverPaths.credentialsRoot(), { recursive: true, mode: 0o700 })
@@ -64,9 +69,7 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
       const value = secret.trim()
       if (!value) throw new LeverError("invalid", "the secret is empty")
       const credential = await mustGet(id)
-      if (credential.kind === "subscription" && !engineFor(credential.provider, credential.kind).tokenVar) {
-        throw new LeverError("invalid", `${credential.provider} subscriptions take no secret; sign in with the login command instead`)
-      }
+      if (credential.kind === "subscription") requireSubscription(credential.provider, value)
       await ensureDir(credential)
       await writeSecret(id, value)
       // A new key or token has not been verified; it never worked yet, so it cannot expire either.
@@ -75,6 +78,7 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
 
     async login(id) {
       const credential = await mustGet(id)
+      if (credential.provider === "openrouter") throw new LeverError("invalid", "OpenRouter has no sign-in; it runs on its API key")
       if (credential.kind === "api_key") throw new LeverError("invalid", "API key credentials have no sign-in; Lever hands the key to the CLI itself")
       return loginCommand(credential)
     },
@@ -83,15 +87,18 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
       const credential = await mustGet(id)
       const secret = await readSecret(id)
       await ensureDir(credential)
-      const verdict = await verifyCredential({
-        provider: credential.provider,
-        kind: credential.kind,
-        dir: credential.configDir,
-        env: await buildEnv(credential, secret),
-        tokenSupplied: credential.kind === "subscription" && engineFor(credential.provider, credential.kind).tokenVar !== undefined && secret !== undefined,
-        run,
-        macos,
-      })
+      const verdict =
+        credential.provider === "openrouter"
+          ? await verifyOpenRouterKey(requireKey(secret), { baseURL: options.openrouterURL })
+          : await verifyCredential({
+              provider: credential.provider,
+              kind: credential.kind,
+              dir: credential.configDir,
+              env: await buildEnv(credential, secret),
+              tokenSupplied: credential.kind === "subscription" && engineFor(credential.provider, credential.kind).tokenVar !== undefined && secret !== undefined,
+              run,
+              macos,
+            })
       // A CLI may echo what it was given; the secret never goes into stored or returned text.
       const detail = secret ? verdict.detail.replaceAll(secret, "[redacted]") : verdict.detail
       const email = verdict.ok ? await accountEmail(credential.provider, credential.configDir) : undefined
@@ -118,6 +125,17 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
   }
 }
 
+/**
+ * A subscription signs in through its provider's own CLI; only Claude's also takes a pasted `claude setup-token`.
+ * OpenRouter has no subscription at all.
+ */
+function requireSubscription(provider: Provider, secret: string | undefined) {
+  if (provider === "openrouter") throw new LeverError("invalid", "OpenRouter has API keys only; add its key as an API key credential")
+  if (secret && !engineFor(provider, "subscription").tokenVar) {
+    throw new LeverError("invalid", `${provider} subscriptions take no secret; sign in with the login command instead`)
+  }
+}
+
 /** ok → active. Only a definite auth failure expires a credential, and only one that was active. */
 function nextStatus(current: CredentialStatus, verdict: Verdict): CredentialStatus {
   if (verdict.ok) return "active"
@@ -131,20 +149,23 @@ function nextStatus(current: CredentialStatus, verdict: Verdict): CredentialStat
  * Scrub, then the engine's own settings, then pin, then the secret, in that order. The token and key variables are
  * also on the scrub lists (an inherited one must never answer for us), so setting ours after the scrub is what makes
  * ours win. USER stays inherited (Claude Code files its keychain item under $USER), and so does HOME, except for agy,
- * whose config dir is HOME itself.
+ * whose config dir is HOME itself. An OpenRouter key runs no CLI, so its environment is the key and nothing else.
  */
 async function buildEnv(credential: Credential, secret: string | undefined): Promise<SpawnEnv> {
+  if (credential.provider === "openrouter") return { OPENROUTER_API_KEY: requireKey(secret) }
   const engine = engineFor(credential.provider, credential.kind)
   requirePinnable(credential.configDir, engine)
   const host = engine.configDirVar === "HOME" ? await hostConfig(os.homedir(), process.env) : {}
   const env: SpawnEnv = { PATH: searchPath(), ...Object.fromEntries(engine.scrub.map((name) => [name, undefined])), ...host, ...engine.setEnv, ...engine.runEnv }
   env[engine.configDirVar] = credential.configDir
-  if (credential.kind === "api_key") {
-    if (!secret) throw new LeverError("invalid", "this API key credential has no key stored; set one first")
-    env[engine.apiKeyVar] = secret
-  }
+  if (credential.kind === "api_key") env[engine.apiKeyVar] = requireKey(secret)
   if (credential.kind === "subscription" && engine.tokenVar && secret) env[engine.tokenVar] = secret
   return env
+}
+
+function requireKey(secret: string | undefined) {
+  if (!secret) throw new LeverError("invalid", "this API key credential has no key stored; set one first")
+  return secret
 }
 
 /**

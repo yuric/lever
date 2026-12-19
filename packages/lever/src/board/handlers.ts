@@ -15,8 +15,11 @@ export interface Services {
   readonly notify: (event: BoardService.Changed) => void
 }
 
-/** Lever's built-in agent, listed with the CLI connectors. */
-export const OPENCODE: ConnectorInfo = { id: "opencode", label: "OpenCode", installed: true, kinds: [] }
+/**
+ * Lever's built-in agent, listed with the CLI connectors. It runs on OpenCode's own providers, or on an OpenRouter API
+ * key credential through the provider Lever registers for it (openrouter/provider.ts).
+ */
+export const OPENCODE: ConnectorInfo = { id: "opencode", label: "OpenCode", provider: "openrouter", installed: true, kinds: ["api_key"] }
 
 export function makeHandlers(services: Services, directory: string): RpcHandlers<typeof Lever.Definition> {
   const board = services.board

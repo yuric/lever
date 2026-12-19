@@ -7,10 +7,13 @@
  * `subtype: "success"` (exit 1 on 2.1.325; exit 0 on 2.1.212), `grok models` exits 0 while saying it is not
  * authenticated, `gemini` exits 41 (no auth) or 144 (bad key) with empty stdout, `agy login --status` exits 0 for a
  * Gemini API key it was handed instead of a sign-in. Every branch reads the payload.
+ *
+ * An OpenRouter key runs no CLI: OpenRouter's key endpoint answers for it directly (`verifyOpenRouterKey`).
  */
 import path from "node:path"
 import { Option, Schema } from "effect"
 import type { CredentialKind, Provider, SpawnEnv, VerifyReason } from "../contract.js"
+import { OpenRouterKey } from "../openrouter/key.js"
 import { engineFor, PROBE_TIMEOUT_MS, STATUS_TIMEOUT_MS } from "./engines.js"
 import { keychainItemPresent, type CommandResult, type CommandRunner } from "./system.js"
 
@@ -39,6 +42,21 @@ export async function verifyCredential(input: VerifyInput): Promise<Verdict> {
   const gate = await checkStatus(input, status)
   if ("reason" in gate) return gate
   return judgeProbe(input, await exec(engine.probe, PROBE_TIMEOUT_MS), gate.statusDecides)
+}
+
+/**
+ * One request is both the status and the live check: OpenRouter's key endpoint (see openrouter/key.ts). Only a
+ * refusal of the key (401/403) is a verdict against it; offline, a timeout, a 429 or a 5xx is "could not tell".
+ */
+export async function verifyOpenRouterKey(
+  key: string | undefined,
+  options: { readonly baseURL?: string; readonly timeoutMs?: number } = {},
+): Promise<Verdict> {
+  if (!key) return fail("not_logged_in", "no key is stored for this credential; set its OpenRouter key first")
+  const answer = await OpenRouterKey.read(key, { baseURL: options.baseURL, timeoutMs: options.timeoutMs ?? STATUS_TIMEOUT_MS })
+  if (answer.type === "ok") return { ok: true, detail: "OpenRouter accepted the key" }
+  if (answer.type === "refused") return fail("auth_failed", `OpenRouter refused this key (HTTP ${answer.status})`)
+  return fail("unavailable", answer.detail)
 }
 
 /** Best effort, read from the credential's own dir only, so it can never name another account. Never prints a token. */

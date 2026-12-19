@@ -1,7 +1,8 @@
 /**
  * Each usage parser against the recorded payloads ported from Leverage (MIT; its Tests/StandIns/replies, recorded from
  * claude 2.1.340, codex 0.169/0.174, agy 1.5.27 and grok 1.0.106 with account details scrubbed), and Leverage's own
- * parser cases. Fixtures: test/fixtures/usage/<provider>/usage-*.json.
+ * parser cases. Fixtures: test/fixtures/usage/<provider>/usage-*.json. OpenRouter's key endpoint replies are in
+ * test/fixtures/openrouter, written from OpenRouter's API reference.
  */
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
@@ -9,7 +10,9 @@ import * as agy from "../src/usage/agy.js"
 import * as claude from "../src/usage/claude.js"
 import * as codex from "../src/usage/codex.js"
 import * as grok from "../src/usage/grok.js"
+import { OpenRouterUsage } from "../src/usage/openrouter.js"
 import { arrange, count, label, limitOf, optionalReset, parseIso, percent, tagged } from "../src/usage/parse.js"
+import { keyData } from "./fixtures/openrouter/helpers.js"
 
 type Fixture = { stdout?: string; stderr?: string; session?: Record<string, { result?: Record<string, unknown>; error?: Record<string, unknown> }> }
 const fixture = (name: string): Promise<Fixture> => Bun.file(path.join(import.meta.dir, "fixtures/usage", `${name}.json`)).json()
@@ -299,5 +302,63 @@ describe("grok billing", () => {
     expect(grok.parse({ error: { code: -32601, message: "Method not found" } }).state).toBe("unavailable")
     expect(grok.parse({ config: { creditUsagePercent: -5, onDemandCap: { val: 0 }, prepaidBalance: { val: 0 } } }).state).toBe("unavailable")
     expect(grok.parse({}).state).toBe("unavailable")
+  })
+})
+
+describe("openrouter key", () => {
+  test("a limit that never resets is a spend limit: the share used of it, credits used and remaining", async () => {
+    const reading = OpenRouterUsage.parse(await keyData("key-limited"))
+    expect(reading).toEqual({
+      state: "ok",
+      plan: undefined,
+      limits: [{ label: "Credit limit", window: "spend", percent: 12.5 }],
+      figures: [
+        { label: "Credits used", value: "$12.50" },
+        { label: "Credits remaining", value: "$87.50" },
+      ],
+    })
+    // OpenRouter's `label` is the key's masked prefix; it is never shown.
+    expect(JSON.stringify(reading)).not.toContain("sk-or")
+  })
+
+  test("no limit of its own: credits used only", async () => {
+    expect(OpenRouterUsage.parse(await keyData("key-unlimited"))).toEqual({ state: "ok", plan: undefined, limits: [], figures: [{ label: "Credits used", value: "$12.50" }] })
+  })
+
+  test("an account that never bought credits is on the free tier", async () => {
+    expect(OpenRouterUsage.parse(await keyData("key-free-tier"))).toMatchObject({ state: "ok", plan: "Free tier", limits: [], figures: [{ label: "Credits used", value: "$0.00" }] })
+  })
+
+  test("a daily limit resets when its key_limit budget says, never when another budget does", async () => {
+    const data = await keyData("key-daily-limit")
+    expect(OpenRouterUsage.parse(data).limits).toEqual([{ label: "Daily credit limit", window: "other", percent: 35, resetsAt: at("2026-12-20T00:00:00Z") }])
+    expect(OpenRouterUsage.parse(data).figures).toEqual([
+      { label: "Credits used", value: "$41.20" },
+      { label: "Credits remaining", value: "$3.25" },
+    ])
+    // Without a key_limit budget, or with an unreadable reset, there is no reset time rather than a guessed one.
+    const workspaceOnly = { ...data, effective_budget: null, budgets: [{ scope: "workspace", resets_at: "2027-01-01T00:00:00Z" }] }
+    expect(OpenRouterUsage.parse(workspaceOnly).limits).toEqual([{ label: "Daily credit limit", window: "other", percent: 35 }])
+    const unreadable = { ...data, effective_budget: { scope: "key_limit", resets_at: "tomorrow" }, budgets: [] }
+    expect(OpenRouterUsage.parse(unreadable).limits[0]).not.toHaveProperty("resetsAt")
+  })
+
+  test("weekly and monthly limits are those windows; one OpenRouter has not documented keeps its name", async () => {
+    const data = await keyData("key-limited")
+    const windowOf = (reset: string) => OpenRouterUsage.parse({ ...data, limit_reset: reset }).limits.map((l) => [l.label, l.window])
+    expect(windowOf("weekly")).toEqual([["Weekly credit limit", "weekly"]])
+    expect(windowOf("monthly")).toEqual([["Monthly credit limit", "monthly"]])
+    expect(windowOf("yearly")).toEqual([["Credit limit (yearly)", "other"]])
+  })
+
+  test("a zero or missing limit, or a remainder that is not a number, is no limit; an overdrawn one is full", async () => {
+    const data = await keyData("key-limited")
+    expect(OpenRouterUsage.parse({ ...data, limit: 0, limit_remaining: 0 }).limits).toEqual([])
+    expect(OpenRouterUsage.parse({ ...data, limit_remaining: null }).limits).toEqual([])
+    expect(OpenRouterUsage.parse({ ...data, limit_remaining: -2 })).toMatchObject({
+      limits: [{ percent: 100 }],
+      figures: [{ label: "Credits used", value: "$12.50" }, { label: "Credits remaining", value: "$0.00" }],
+    })
+    expect(OpenRouterUsage.parse({}).state).toBe("unavailable")
   })
 })
