@@ -442,7 +442,7 @@ impl WindowsHost for App {
         // name can't tell windows apart.
         #[cfg(not(target_arch = "wasm32"))]
         if !*self.kernel.slots.untracked(&crate::app::FRAMED) && Tracked::untracked(&self.window).id.is_empty() {
-            *self.kernel.slots.get_mut(&crate::app::FRAMED) = rune_mac::remember_frame("OpenCodeRuneMain");
+            *self.kernel.slots.get_mut(&crate::app::FRAMED) = rune_mac::remember_frame("LeverMain");
         }
     }
 

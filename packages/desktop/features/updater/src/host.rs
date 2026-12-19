@@ -204,11 +204,16 @@ fn decide_now(rooted: bool, harness_writes: bool) -> Decision {
     })
 }
 
+/// Flip to `false` once Lever publishes its own release feed (`config::DEFAULT_SERVICE_URL`).
+const NO_RELEASE_FEED: bool = true;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostGate {
     Policy(Decision),
     PackageManaged,
     EnvDisabled,
+    /// Lever has no release feed yet: updates come from github.com/yuric/lever.
+    NoReleaseFeed,
 }
 
 impl HostGate {
@@ -221,11 +226,18 @@ impl HostGate {
             Self::Policy(decision) => decision_str(decision),
             Self::PackageManaged => "package_managed",
             Self::EnvDisabled => "env_disabled",
+            Self::NoReleaseFeed => "no_release_feed",
         }
     }
 }
 
-fn eval_host_gate(decision: Decision) -> HostGate {
+fn eval_host_gate(_decision: Decision) -> HostGate {
+    // Lever never downloads or installs a release from OpenCode's feed, and has no feed of its
+    // own yet, so the updater stays off whatever the start policy or an opt-in says.
+    if NO_RELEASE_FEED {
+        return HostGate::NoReleaseFeed;
+    }
+    let decision = _decision;
     if !decision.allowed() || decision == Decision::OptedIn {
         return HostGate::Policy(decision);
     }
@@ -330,6 +342,7 @@ fn log_suppressed_once(gate: HostGate) {
         }
         HostGate::PackageManaged => "package-managed install (Nix)",
         HostGate::EnvDisabled => "disabled via OPENCODE_DISABLE_AUTOUPDATE",
+        HostGate::NoReleaseFeed => "Lever updates come from github.com/yuric/lever (no release feed yet)",
         HostGate::Policy(_) => return,
     };
     if !LOGGED.swap(true, Ordering::Relaxed) {

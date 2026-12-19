@@ -181,7 +181,7 @@ extern "C" fn on_sigabrt(_sig: i32) {
         line[len..len + take].copy_from_slice(&bytes[..take]);
         len += take;
     };
-    push(b"opencode-rune ");
+    push(b"lever ");
     push(crate::updater::build_version().as_bytes());
     push(b": fatal signal SIGABRT(22)");
     let mut iso = [0u8; 20];

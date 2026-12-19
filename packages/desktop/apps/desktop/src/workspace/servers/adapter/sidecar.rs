@@ -122,7 +122,6 @@ pub(super) fn probe_native(
 pub(crate) fn init_sidecar() {
     configure(SidecarEnv {
         data_dir: crate::dirs::data,
-        official_dirs: crate::dirs::official,
         #[cfg(unix)]
         rooted: crate::dirs::rooted,
         managed_allowed: || !crate::headless() && has_local_server_slot(),

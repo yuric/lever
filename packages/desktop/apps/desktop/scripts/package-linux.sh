@@ -5,44 +5,43 @@ bin=$(realpath "${1:?usage: package-linux.sh binary output-directory}")
 mkdir -p "${2:?missing output directory}"
 out=$(realpath "$2")
 version=${OPENCODE_RUNE_VERSION:?}
-expected="opencode-rune $version (${OPENCODE_RUNE_BUILD_CHANNEL:?})"
+expected="lever $version (${OPENCODE_RUNE_BUILD_CHANNEL:?})"
 [[ $("$bin" --version) == "$expected" ]] || { echo "Expected $expected" >&2; exit 1; }
 
-# Match official OpenCode channel identities, icons, and window classes
-# (packages/desktop/src/main/identity.ts; apps/desktop/src/workspace/lifecycle/launch/boot.rs).
+# Lever channel identities, icons, and window classes (apps/desktop/src/workspace/lifecycle/launch/boot.rs).
 case $OPENCODE_RUNE_BUILD_CHANNEL in
   stable)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop}
+    app_name=${OPENCODE_RUNE_APP_NAME:-Lever}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-com.ycstudios.lever}
     icon_assets=$(dirname "$0")/../assets/icon-prod
-    slug=opencode
-    deb_replaces=$'Replaces: opencode\n'
-    compat_relaunch_dir=opt/OpenCode
-    compat_relaunch_link=opt/OpenCode/ai.opencode
+    slug=lever
+    deb_replaces=
+    compat_relaunch_dir=
+    compat_relaunch_link=
     ;;
   dev)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop.dev}
+    app_name=${OPENCODE_RUNE_APP_NAME:-Lever Dev}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-com.ycstudios.lever.dev}
     icon_assets=$(dirname "$0")/../assets/icon-dev
-    slug=opencode-dev
-    deb_replaces=$'Replaces: opencode-dev\n'
-    compat_relaunch_dir="opt/OpenCode Dev"
-    compat_relaunch_link="opt/OpenCode Dev/ai.opencode.desktop.dev"
+    slug=lever-dev
+    deb_replaces=
+    compat_relaunch_dir=
+    compat_relaunch_link=
     ;;
   beta)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode (Rune) Beta}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-opencode-rune}
+    app_name=${OPENCODE_RUNE_APP_NAME:-Lever Beta}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-com.ycstudios.lever.beta}
     icon_assets=$(dirname "$0")/../assets/icon
-    slug=opencode-rune
+    slug=lever-beta
     deb_replaces=
     compat_relaunch_dir=
     compat_relaunch_link=
     ;;
   *)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop.local}
+    app_name=${OPENCODE_RUNE_APP_NAME:-Lever Dev}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-com.ycstudios.lever.local}
     icon_assets=$(dirname "$0")/../assets/icon-dev
-    slug=opencode-dev-local
+    slug=lever-dev-local
     deb_replaces=
     compat_relaunch_dir=
     compat_relaunch_link=
@@ -55,7 +54,7 @@ case $machine in
   aarch64) arch=arm64 deb_arch=arm64 runtime_asset_id=326011362 runtime_sha=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
   *) echo "Unsupported machine: $machine" >&2; exit 1 ;;
 esac
-stem="$out/OpenCode-Rune-$version-linux-$arch"
+stem="$out/Lever-$version-linux-$arch"
 work=$(mktemp -d "$out/.package.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -69,20 +68,20 @@ desktop=share/applications/$wm_class.desktop
 doc=share/doc/$slug
 # The app's own URL scheme, as the binary has it (`win_install::Product::from_build`): the one
 # the build was given, else the channel's. The desktop file claims it, so `xdg-open` and a
-# browser hand its links to the app (the OpenCode Console's return after a sign-in is one);
+# browser hand its links to the app (the Lever Console's return after a sign-in is one);
 # a running app gets them from the new process (`rune::single_instance`).
 scheme=${OPENCODE_RUNE_URL_SCHEME:-}
 if [[ -z $scheme ]]; then
   case $OPENCODE_RUNE_BUILD_CHANNEL in
-    stable|dev) scheme=opencode ;;
-    beta) scheme=opencode-rune-beta ;;
-    *) scheme=opencode-local ;;
+    stable|dev) scheme=lever ;;
+    beta) scheme=lever-beta ;;
+    *) scheme=lever-local ;;
   esac
 fi
 scheme=${scheme,,}
 install -Dm755 "$bin" "$root/usr/bin/$slug"
 # Strip the executable, removing ~45 MB of .symtab/.strtab while keeping .eh_frame for panic
-# unwinding. RPM disables __strip globally so bundled opencode-cli's EOF Bun payload stays intact.
+# unwinding. RPM disables __strip globally so bundled lever-cli's EOF Bun payload stays intact.
 if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
   if command -v strip >/dev/null 2>&1; then
     strip --strip-unneeded "$root/usr/bin/$slug"
@@ -136,16 +135,16 @@ cli_rpm_files=""
 if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
   bash "$repo_root/scripts/guardrails/run-js.sh" "$repo_root/scripts/fetch-cli.mjs" \
     --target "linux-$arch" --dest "$root/usr/share/$slug" --channel "$OPENCODE_RUNE_BUILD_CHANNEL"
-  if [ -f "$root/usr/share/$slug/opencode-cli" ]; then
-    chmod 0755 "$root/usr/share/$slug/opencode-cli"
+  if [ -f "$root/usr/share/$slug/lever-cli" ]; then
+    chmod 0755 "$root/usr/share/$slug/lever-cli"
     if [ -n "${OPENCODE_RUNE_MAX_GLIBC:-}" ]; then
-      check_elf_glibc "$root/usr/share/$slug/opencode-cli" "$OPENCODE_RUNE_MAX_GLIBC"
+      check_elf_glibc "$root/usr/share/$slug/lever-cli" "$OPENCODE_RUNE_MAX_GLIBC"
     fi
   fi
-  if [ -f "$root/usr/share/$slug/opencode-cli.version" ]; then
-    chmod 0644 "$root/usr/share/$slug/opencode-cli.version"
+  if [ -f "$root/usr/share/$slug/lever-cli.version" ]; then
+    chmod 0644 "$root/usr/share/$slug/lever-cli.version"
   fi
-  cli_rpm_files=$'/usr/share/'$slug$'/opencode-cli\n/usr/share/'$slug$'/opencode-cli.version'
+  cli_rpm_files=$'/usr/share/'$slug$'/lever-cli\n/usr/share/'$slug$'/lever-cli.version'
 fi
 icon_rpm_files=""
 for size in 16 22 24 32 48 64 128 256; do
@@ -192,13 +191,12 @@ Terminal=false
 MimeType=x-scheme-handler/$scheme;
 EOF
 chmod 0644 "$root/usr/$desktop"
-# Electron's stable launcher was `opencode-desktop.desktop`: pins that name it keep working. Hidden,
-# without the scheme, and without StartupWMClass so the menu shows one OpenCode, only the visible
-# file claims links, and desktops (notably GNOME <= 42) bind windows to `$desktop`.
-compat_desktop=share/applications/opencode-desktop.desktop
+# Lever has no Electron predecessor, so there is no compat launcher (kept as a no-op so the RPM
+# file list below stays the same shape as upstream's).
+compat_desktop=share/applications/lever-desktop.desktop
 compat_rpm_install=""
 compat_rpm_files=""
-if [[ $OPENCODE_RUNE_BUILD_CHANNEL == stable ]]; then
+if false; then
   cat > "$root/usr/$compat_desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -255,7 +253,7 @@ fetch_appimage_runtime() {
       rm -f "$tmp" "$err_file"
       set +e
       http_info=$(curl --silent --show-error --location --max-time 60 \
-        --user-agent "opencode-rune-package-linux" "$@" \
+        --user-agent "lever-package-linux" "$@" \
         --write-out '%{http_code} %{url_effective}' -o "$tmp" "$url" 2>"$err_file")
       rc=$?
       set -e
@@ -318,7 +316,7 @@ ln -s "usr/$icon" "$work/AppDir/.DirIcon"
 ln -s "usr/$desktop" "$work/AppDir/$wm_class.desktop"
 # Pack startup files at the front of the SquashFS image (higher priority comes first in mksquashfs,
 # range -32768..32767, default 0) so the desktop ELF sits contiguously at the head of the image
-# ahead of the bundled opencode-cli at the tail.
+# ahead of the bundled lever-cli at the tail.
 {
   printf 'AppRun 32000\n'
   printf 'usr/bin/%s 31000\n' "$slug"
@@ -327,11 +325,11 @@ ln -s "usr/$desktop" "$work/AppDir/$wm_class.desktop"
   printf '.DirIcon 15000\n'
   printf '%s.png 15000\n' "$slug"
   printf 'usr/%s 10000\n' "$icon_dir"
-  if [[ -e "$work/AppDir/usr/share/$slug/opencode-cli.version" ]]; then
-    printf 'usr/share/%s/opencode-cli.version -31000\n' "$slug"
+  if [[ -e "$work/AppDir/usr/share/$slug/lever-cli.version" ]]; then
+    printf 'usr/share/%s/lever-cli.version -31000\n' "$slug"
   fi
-  if [[ -e "$work/AppDir/usr/share/$slug/opencode-cli" ]]; then
-    printf 'usr/share/%s/opencode-cli -32000\n' "$slug"
+  if [[ -e "$work/AppDir/usr/share/$slug/lever-cli" ]]; then
+    printf 'usr/share/%s/lever-cli -32000\n' "$slug"
   fi
 } > "$work/squashfs.sort"
 if [[ $OPENCODE_RUNE_BUILD_CHANNEL == stable ]]; then
@@ -359,7 +357,7 @@ if [[ -n $appimage_update_info ]]; then
   python3 "$script_dir/make-zsync.py" verify "$stem.AppImage" "$stem.AppImage.zsync"
 fi
 
-# Deterministic .tar.zst preserving the $root/usr tree (bin/$slug, share/$slug/opencode-cli,
+# Deterministic .tar.zst preserving the $root/usr tree (bin/$slug, share/$slug/lever-cli,
 # share/applications/..., share/icons/hicolor/...) for unpacked installs and ocpatch-v1 binary
 # deltas. Uses strict POSIX ustar + zstd -19 (8 MiB window) matching crates/tar-zst.
 if command -v zstd >/dev/null 2>&1; then
@@ -371,8 +369,8 @@ if command -v zstd >/dev/null 2>&1; then
   for size in 16 22 24 32 48 64 128 256 512; do
     grep -Eq "^-rw-r--r-- 0/0 .* $icon_dir/${size}x${size}/apps/$slug\.png\$" <<< "$tar_listing"
   done
-  if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ] && [ -f "$root/usr/share/$slug/opencode-cli" ]; then
-    grep -Eq "^-rwxr-xr-x 0/0 .* share/$slug/opencode-cli\$" <<< "$tar_listing"
+  if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ] && [ -f "$root/usr/share/$slug/lever-cli" ]; then
+    grep -Eq "^-rwxr-xr-x 0/0 .* share/$slug/lever-cli\$" <<< "$tar_listing"
   fi
 elif [ "${OPENCODE_LINUX_REQUIRE_ZST:-0}" = "1" ]; then
   echo "package-linux: zstd not found; required because OPENCODE_LINUX_REQUIRE_ZST=1" >&2
@@ -470,7 +468,7 @@ fi
 exit 0
 EOF
 fi
-# Keep __strip a no-op: opencode-cli is a Bun single-file executable whose payload sits at EOF.
+# Keep __strip a no-op: lever-cli is a Bun single-file executable whose payload sits at EOF.
 # Use multi-threaded zstd level 19 payload (RPM 4.14+: Fedora 31+, RHEL 8+, openSUSE, Ubuntu 20.04+).
 rpmbuild -bb --define "_topdir $work/rpm" --define 'debug_package %{nil}' --define '__strip /bin/true' --define "_binary_payload w${zstd_level}T0.zstdio" "$work/app.spec"
 cp "$work/rpm/RPMS/$machine/"*.rpm "$stem.rpm"

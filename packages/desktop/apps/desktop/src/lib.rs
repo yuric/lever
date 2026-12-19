@@ -567,7 +567,7 @@ pub fn run_native() {
     launch::print_version_if_asked();
     #[cfg(target_os = "macos")]
     rune::handoff::stage_warm_macos_if_asked(Some(&format!(
-        "opencode-rune {} ({})",
+        "lever {} ({})",
         updater::build_version(),
         updater::build_channel(),
     )));

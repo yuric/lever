@@ -354,7 +354,7 @@ mod native {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| rune::dirs::home_from(|k| std::env::var_os(k)).map(|home| home.join(".config")))?;
-        Some(base.join("opencode").join("themes"))
+        Some(base.join("lever").join("themes"))
     }
 
     fn parse_theme_file(path: &Path) -> Option<ThemeEntry> {

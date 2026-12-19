@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Downloads the official @opencode/cli-<os>-<cpu> binary and writes opencode-cli[.exe] plus
-// opencode-cli.version into --dest, matching packages/desktop/script/utils.ts (CLI_BINARIES,
-// downloadCliToResources, copyCliToResources).
+// Stages Lever's own CLI build (OPENCODE_RUNE_CLI_BIN, from `bun run --cwd packages/cli build --single`)
+// as lever-cli[.exe] plus lever-cli.version into --dest. Lever never downloads OpenCode's published CLI:
+// without OPENCODE_RUNE_CLI_BIN this script fails. The npm download path below is kept dormant so
+// upstream merges stay small, and is unreachable until Lever publishes its own CLI packages.
 //
 // Usage:
 //   node scripts/fetch-cli.mjs --target <target> --dest <dir> [--channel <ch>] [--version <ver>] [--wait-seconds <sec>]
@@ -199,9 +200,9 @@ function tarBinary() {
 
 function stageBinary(sourceBin, destDir, spec, version) {
   mkdirSync(destDir, { recursive: true });
-  const destName = spec.os === "win32" ? "opencode-cli.exe" : "opencode-cli";
+  const destName = spec.os === "win32" ? "lever-cli.exe" : "lever-cli";
   const destBin = join(destDir, destName);
-  const destVer = join(destDir, "opencode-cli.version");
+  const destVer = join(destDir, "lever-cli.version");
   copyFileSync(sourceBin, destBin);
   if (spec.os !== "win32" && process.platform !== "win32") {
     chmodSync(destBin, 0o755);
@@ -252,6 +253,10 @@ async function main() {
     stageBinary(localBin, destDir, spec, version);
     return;
   }
+
+  throw new Error(
+    "set OPENCODE_RUNE_CLI_BIN to Lever's built CLI (bun run --cwd packages/cli build --single); Lever never downloads an OpenCode release",
+  );
 
   const versionSpec =
     args.version ||

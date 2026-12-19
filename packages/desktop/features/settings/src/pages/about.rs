@@ -203,21 +203,10 @@ fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, vers
     col().key("settings-about").w_full().px(24.0).items_center().child(content)
 }
 
-/// The wordmark's letters, as `AnimatedWordmark` spells it: o p e n c o d e.
+/// The scramble's letter slots (the page's animation state; Lever's mark is drawn whole).
 const TARGET: [u8; 8] = [0, 1, 2, 3, 4, 0, 5, 2];
 /// The letters a scramble draws from: o, p, e, n, c, d.
 const CHOICES: u8 = 6;
-/// Each letter's rects in its 24 by 42 cell (`settings-about-letter-*`), `true` for its shadow.
-type LetterRect = (u8, u8, u8, u8, bool);
-
-const LETTERS: [&[LetterRect]; 6] = [
-    &[(0, 6, 24, 6, false), (0, 12, 6, 24, false), (18, 12, 6, 24, false), (6, 30, 12, 6, false), (6, 18, 12, 12, true)],
-    &[(0, 6, 24, 6, false), (0, 12, 6, 30, false), (18, 12, 6, 24, false), (6, 30, 12, 6, false), (6, 18, 12, 12, true)],
-    &[(0, 6, 24, 6, false), (0, 12, 6, 24, false), (18, 12, 6, 12, false), (6, 18, 12, 6, false), (6, 30, 18, 6, false), (6, 24, 18, 6, true)],
-    &[(0, 6, 18, 6, false), (0, 12, 6, 24, false), (18, 12, 6, 24, false), (6, 18, 12, 18, true)],
-    &[(0, 6, 24, 6, false), (0, 12, 6, 18, false), (0, 30, 24, 6, false), (6, 18, 18, 12, true)],
-    &[(0, 6, 18, 6, false), (18, 0, 6, 36, false), (0, 12, 6, 24, false), (6, 30, 12, 6, false), (6, 18, 12, 12, true)],
-];
 /// A scramble's step (`tick * 75` ms).
 const TICK: f64 = 0.075;
 
@@ -529,37 +518,21 @@ mod brush_web {
     }
 }
 
-/// The wordmark spelling `letters`, `k` points a unit of its 234 by 42 grid, each letter 30 on.
-/// Matches `.settings-about-wordmark { width: 178px; height: 32px; }` (avoiding `42 * 178/234 = 31.95`
-/// flooring by 1 px at 1.5x scale).
-fn wordmark(letters: &[u8; 8], k: f32, stem: rune::Color, weak: rune::Color) -> El {
+/// The Lever wordmark (`opencode_ui::wordmark`), `k` points a unit of its 234 by 42 grid. Matches
+/// `.settings-about-wordmark { width: 178px; height: 32px; }` (avoiding `42 * 178/234 = 31.95`
+/// flooring by 1 px at 1.5x scale). `_letters` is the page's scramble state, which Lever's whole
+/// mark ignores.
+fn wordmark(_letters: &[u8; 8], k: f32, stem: rune::Color, weak: rune::Color) -> El {
     let mut logo = el().size((234.0 * k).round(), (42.0 * k).round()).dir(rune::Direction::Ltr).pixel_snap(false);
-    let (mut ib, mut xb, mut yb, mut wb, mut hb) =
-        ([0u8; 20], [0u8; 20], [0u8; 20], [0u8; 20], [0u8; 20]);
-    for (i, &letter) in letters.iter().enumerate() {
+    let mut ib = [0u8; 20];
+    for (i, &(x, y, w, h, shadow)) in opencode_ui::wordmark::RECTS.iter().enumerate() {
         let idx = format_u64(i as u64, &mut ib);
-        for &(x, y, w, h, shadow) in LETTERS[usize::from(letter) % LETTERS.len()] {
-            logo = logo.child(
-                with_stack_key_parts(
-                    &[
-                        "l",
-                        idx,
-                        "-",
-                        format_u64(u64::from(x), &mut xb),
-                        "-",
-                        format_u64(u64::from(y), &mut yb),
-                        "-",
-                        format_u64(u64::from(w), &mut wb),
-                        "-",
-                        format_u64(u64::from(h), &mut hb),
-                    ],
-                    |key| el().key(key),
-                )
-                .absolute((f32::from(x) + i as f32 * 30.0) * k, f32::from(y) * k)
-                .size(f32::from(w) * k, f32::from(h) * k)
+        logo = logo.child(
+            with_stack_key_parts(&["l", idx], |key| el().key(key))
+                .absolute(x * k, y * k)
+                .size(w * k, h * k)
                 .fill(if shadow { weak } else { stem }),
-            );
-        }
+        );
     }
     logo
 }
