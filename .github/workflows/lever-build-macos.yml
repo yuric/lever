@@ -1,0 +1,126 @@
+name: lever-build-macos
+
+# Builds Lever for macOS, one job per architecture on a runner of that architecture, and uploads the files
+# docs/lever/release-assets.md lists for it as lever-release-macos-<arch>. lever-release.yml calls it; it
+# creates no release. With the Developer ID and notary secrets the build is signed and notarized; without them
+# the same steps sign it ad-hoc. docs/lever/macos-release.md has the details.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEVER_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the Rust toolchain
+        working-directory: packages/desktop
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop -> target
+          key: lever-release-thin-${{ matrix.arch }}
+          cache-on-failure: true
+      - run: bun install --frozen-lockfile
+
+      # No secret is in the environment while the build runs, and no signing keychain exists yet.
+      - name: Build Lever.app and the CLI
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: script/lever/package-macos.sh --arch "$ARCH" --only build "$RUNNER_TEMP/lever"
+
+      - id: signing
+        name: Choose how to sign
+        env:
+          HAS_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' }}
+          HAS_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY != '' }}
+          HAS_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID != '' }}
+          HAS_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID != '' }}
+        run: |
+          missing=()
+          [ "$HAS_P12" = true ] || missing+=(APPLE_DEVELOPER_ID_P12)
+          [ "$HAS_NOTARY_KEY" = true ] || missing+=(APPLE_NOTARY_KEY)
+          [ "$HAS_NOTARY_KEY_ID" = true ] || missing+=(APPLE_NOTARY_KEY_ID)
+          [ "$HAS_NOTARY_ISSUER_ID" = true ] || missing+=(APPLE_NOTARY_ISSUER_ID)
+          case ${#missing[@]} in
+            0) mode=developer-id; echo "Signing with the Developer ID and notarizing" ;;
+            4) mode=ad-hoc; echo "No Developer ID secrets: signing ad-hoc, with the same steps, and not notarizing" ;;
+            *) echo "::error::Set all of the macOS signing secrets or none; missing: ${missing[*]}"; exit 1 ;;
+          esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - name: Import the Developer ID certificate into a temporary keychain
+        if: steps.signing.outputs.mode == 'developer-id'
+        env:
+          APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+        run: script/lever/keychain-macos.sh import
+      - name: Sign, notarize and pack
+        env:
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: script/lever/package-macos.sh --arch "$ARCH" --only package "$RUNNER_TEMP/lever"
+      - name: Delete the signing keychain
+        if: always() && steps.signing.outputs.mode == 'developer-id'
+        run: script/lever/keychain-macos.sh delete
+
+      - name: Collect the release files
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          script/lever/release-files.sh "$LEVER_VERSION" "macos-$ARCH" > "$RUNNER_TEMP/release-files.txt"
+          while IFS= read -r f; do mv "$RUNNER_TEMP/lever/$f" "$RUNNER_TEMP/release/"; done < "$RUNNER_TEMP/release-files.txt"
+          diff <(LC_ALL=C sort "$RUNNER_TEMP/release-files.txt") <(find "$RUNNER_TEMP/release" -mindepth 1 -exec basename {} \; | LC_ALL=C sort)
+          ls -l "$RUNNER_TEMP/release"
+      - name: Copy the app out of the disk image
+        run: script/lever/check-dmg-macos.sh "$RUNNER_TEMP/release/Lever-$LEVER_VERSION-mac-$ARCH.dmg" "$RUNNER_TEMP/from-dmg"
+      - name: Smoke-test the app headless
+        env:
+          OPENCODE_RUNE_SMOKE_HEADLESS: "1"
+        run: packages/desktop/apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/from-dmg/Lever.app"
+      - name: Check the app starts its own server from the bundled CLI
+        run: script/lever/verify-macos-app.sh "$RUNNER_TEMP/from-dmg/Lever.app" "$RUNNER_TEMP/verify"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lever-release-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/release
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lever-verify-macos-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/verify
+            ${{ runner.temp }}/lever/symbols
+          retention-days: 7
+          if-no-files-found: ignore

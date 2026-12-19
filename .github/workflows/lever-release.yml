@@ -1,10 +1,9 @@
 name: lever-release
 
-# Builds the unsigned macOS (Apple Silicon) Lever.app and the standalone `lever` CLI with
-# script/lever/package-macos.sh. A pushed version tag (lever-v0.1.0) also opens a draft GitHub release with
-# them attached; a manual run only builds and keeps the files as a workflow artifact. Tags carry a lever-
+# Builds Lever for macOS, Windows and Linux with one workflow per platform, then for a pushed version tag
+# (lever-v0.1.1) opens a draft GitHub release with every file docs/lever/release-assets.md lists. A manual run
+# only builds, keeps the files as workflow artifacts, and can pick the platforms to build. Tags carry a lever-
 # prefix because clones that fetch OpenCode already have its v* tags.
-# See docs/lever/macos-release.md.
 
 on:
   push:
@@ -12,113 +11,143 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to stamp (for example 0.1.0). A manual run never creates a release."
+        description: "Version to stamp (for example 0.1.1). A manual run never creates a release."
         required: true
-        default: "0.1.0"
+        default: "0.1.1"
+      platforms:
+        description: "Platforms to build, comma-separated with no spaces: macos, windows, linux."
+        required: true
+        default: "macos,windows,linux"
 
 permissions:
   contents: read
 
 concurrency:
-  group: lever-release-${{ github.ref }}
+  group: lever-release-${{ github.ref }}-${{ inputs.platforms }}
   cancel-in-progress: false
 
 jobs:
-  macos:
-    runs-on: macos-26
-    timeout-minutes: 180
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      platforms: ${{ steps.version.outputs.platforms }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - id: version
-        name: Resolve the version
+        name: Resolve the version and platforms
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           version=${INPUT_VERSION:-${REF_NAME#lever-v}}
           printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || {
-            echo "::error::'$version' is not a version (tags look like lever-v0.1.0)"
+            echo "::error::'$version' is not a version (tags look like lever-v0.1.1)"
             exit 1
           }
+          platforms=${INPUT_PLATFORMS:-macos,windows,linux}
+          for p in ${platforms//,/ }; do
+            case $p in macos | windows | linux) ;; *) echo "::error::unknown platform '$p'"; exit 1 ;; esac
+          done
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-      - name: Install the Rust toolchain
-        working-directory: packages/desktop
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop -> target
-          key: lever-release-thin
-      - run: bun install --frozen-lockfile
-      - name: Build Lever.app and the CLI
-        env:
-          LEVER_VERSION: ${{ steps.version.outputs.version }}
-          CARGO_INCREMENTAL: "0"
-        run: script/lever/package-macos.sh "$RUNNER_TEMP/lever"
-      - name: Smoke-test the app headless
-        env:
-          OPENCODE_RUNE_SMOKE_HEADLESS: "1"
-        run: packages/desktop/apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/lever/Lever.app"
-      - name: Check the app starts its own server from the bundled CLI
-        run: script/lever/verify-macos-app.sh "$RUNNER_TEMP/lever/Lever.app" "$RUNNER_TEMP/verify"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lever-macos-arm64
-          path: |
-            ${{ runner.temp }}/lever/Lever-*-macos-arm64.zip
-            ${{ runner.temp }}/lever/lever-*-darwin-arm64.tar.gz
-            ${{ runner.temp }}/lever/SHA256SUMS.txt
-          retention-days: 14
-          compression-level: 0
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lever-macos-verify
-          path: ${{ runner.temp }}/verify
-          retention-days: 7
-          if-no-files-found: ignore
+          echo "platforms=,$platforms," >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: version
+    if: contains(needs.version.outputs.platforms, ',macos,')
+    uses: ./.github/workflows/lever-build-macos.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  windows:
+    needs: version
+    if: contains(needs.version.outputs.platforms, ',windows,')
+    uses: ./.github/workflows/lever-build-windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  linux:
+    needs: version
+    if: contains(needs.version.outputs.platforms, ',linux,')
+    uses: ./.github/workflows/lever-build-linux.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   release:
-    needs: macos
+    needs: [version, macos, windows, linux]
     if: startsWith(github.ref, 'refs/tags/lever-v')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            script/lever
       - uses: actions/download-artifact@v4
         with:
-          name: lever-macos-arm64
+          pattern: lever-release-*
+          merge-multiple: true
           path: release
+      - name: Check every file is there and write the checksums
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mapfile -t want < <(script/lever/release-files.sh "$VERSION")
+          missing=0
+          for f in "${want[@]}"; do
+            [ -s "release/$f" ] || { echo "::error::missing $f"; missing=1; }
+          done
+          extra=$(comm -13 <(printf '%s\n' "${want[@]}" | sort) <(find release -mindepth 1 -printf '%P\n' | sort))
+          [ -z "$extra" ] || { echo "::error::files not in the release list: $extra"; missing=1; }
+          [ "$missing" = 0 ]
+          (cd release && sha256sum "${want[@]}" > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
       - name: Create or update the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.macos.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
+          SIGNED_MAC: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' && secrets.APPLE_NOTARY_KEY != '' }}
         run: |
-          cat > notes.md <<EOF
-          Lever $VERSION for macOS on Apple Silicon (M1 or later, macOS 13 or later).
-
-          - \`Lever-$VERSION-macos-arm64.zip\`: the desktop app. It has the \`lever\` CLI inside and starts its own server.
-          - \`lever-$VERSION-darwin-arm64.tar.gz\`: the \`lever\` terminal CLI on its own.
-
-          **This build is not signed with an Apple Developer ID or notarized.** After unzipping it and moving
-          Lever.app to Applications, clear the quarantine flag once so Gatekeeper lets it open:
-
-          \`\`\`bash
-          xattr -dr com.apple.quarantine /Applications/Lever.app
-          \`\`\`
-
-          See the README's Install section. Linux and Windows: run Lever from source for now.
-          EOF
+          {
+            echo "Lever $VERSION, the desktop app for macOS, Windows and Linux. Each download has the \`lever\` CLI inside."
+            echo
+            echo "| Your computer | Download |"
+            echo "|---|---|"
+            echo "| Mac with Apple silicon (M1 or later) | \`Lever-$VERSION-mac-arm64.dmg\` |"
+            echo "| Mac with an Intel processor | \`Lever-$VERSION-mac-x64.dmg\` |"
+            echo "| Windows PC | \`Lever-$VERSION-windows-x64-setup.exe\` |"
+            echo "| Windows on Arm | \`Lever-$VERSION-windows-arm64-setup.exe\` |"
+            echo "| Linux, x86-64 | \`Lever-$VERSION-linux-x86_64.AppImage\`, \`.deb\` or \`.rpm\` |"
+            echo "| Linux, Arm | \`Lever-$VERSION-linux-arm64.AppImage\`, \`.deb\` or \`.rpm\` |"
+            echo
+            echo "The \`lever-cli-*\` files are the terminal CLI on its own, for servers and scripts. They are not the app."
+            echo
+            if [ "$SIGNED_MAC" = true ]; then
+              echo "**Mac:** signed with a Developer ID and notarized by Apple. Open the \`.dmg\` and drag Lever to Applications."
+            else
+              echo "**Mac:** this build is not notarized yet, so macOS blocks it the first time. Open the \`.dmg\` and drag Lever to Applications. Then do one of these once:"
+              echo
+              echo "- In Terminal, clear the quarantine flag:"
+              echo
+              echo '  ```bash'
+              echo '  xattr -dr com.apple.quarantine /Applications/Lever.app'
+              echo '  ```'
+              echo
+              echo "- Or open Lever, choose Done when macOS says it can't check it, then go to System Settings → Privacy & Security and choose Open Anyway next to Lever."
+            fi
+            echo
+            echo "**Windows:** the installer is not signed yet, so SmartScreen warns the first time. Choose More info, then Run anyway."
+            echo
+            echo "Check a download against \`SHA256SUMS.txt\` with \`shasum -a 256 -c SHA256SUMS.txt --ignore-missing\`."
+          } > notes.md
           files=(release/*)
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber

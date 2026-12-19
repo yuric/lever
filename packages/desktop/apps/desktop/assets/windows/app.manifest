@@ -4,7 +4,7 @@
      Windows process heap (D3D12, COM, DirectWrite, UIA, UCRT) into SegmentHeap on Windows 10
      2004+ / Windows 11, and loads common controls 6, which the uninstaller's task dialog needs. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="Anomaly.OpenCodeRune" version="1.0.0.0"/>
+  <assemblyIdentity type="win32" name="Lever" version="1.0.0.0"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

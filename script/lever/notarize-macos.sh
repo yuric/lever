@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Sends a Developer ID-signed Lever.app, disk image or CLI to Apple's notary service, waits for the verdict, and
+# staples the ticket to an app or a disk image. A bare binary can't hold a ticket: Gatekeeper looks it up online.
+#
+#   script/lever/notarize-macos.sh <Lever.app | Lever.dmg | lever>
+#
+# Environment (the repository secrets of the same names, see docs/lever/macos-release.md):
+#   APPLE_NOTARY_KEY        the App Store Connect API key, the .p8 file's text
+#   APPLE_NOTARY_KEY_ID     its key id
+#   APPLE_NOTARY_ISSUER_ID  its issuer id
+#
+# The key is written to a file only this user can read, in a folder that is deleted when the script exits.
+set -euo pipefail
+
+target=${1:?usage: notarize-macos.sh <Lever.app | Lever.dmg | lever>}
+[ -e "$target" ] || { echo "notarize-macos.sh: no $target" >&2; exit 1; }
+for name in APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
+  [ -n "${!name:-}" ] || { echo "notarize-macos.sh needs $name" >&2; exit 1; }
+done
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/lever-notary.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+chmod 700 "$work"
+(umask 077 && printf '%s\n' "$APPLE_NOTARY_KEY" > "$work/key.p8")
+auth=(--key "$work/key.p8" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID")
+
+name=${target##*/}
+case $target in
+  *.app | *.app/)
+    target=${target%/}
+    upload=$work/${name%.app}.zip
+    /usr/bin/ditto -c -k --keepParent "$target" "$upload"
+    staple=1
+    ;;
+  *.dmg) upload=$target staple=1 ;;
+  *)
+    upload=$work/$name.zip
+    /usr/bin/ditto -c -k --keepParent "$target" "$upload"
+    staple=0
+    ;;
+esac
+
+echo "notarizing $name" >&2
+xcrun notarytool submit "$upload" "${auth[@]}" --wait --timeout 45m --output-format json > "$work/submit.json" || true
+id=$(plutil -extract id raw -o - "$work/submit.json" 2>/dev/null || true)
+status=$(plutil -extract status raw -o - "$work/submit.json" 2>/dev/null || true)
+if [ "$status" != Accepted ]; then
+  cat "$work/submit.json" >&2 || true
+  [ -z "$id" ] || xcrun notarytool log "$id" "${auth[@]}" >&2 || true
+  echo "Apple did not notarize $name (status '${status:-none}', submission '${id:-none}')" >&2
+  exit 1
+fi
+echo "notarized $name (submission $id)" >&2
+
+if [ "$staple" = 1 ]; then
+  xcrun stapler staple "$target" >&2
+  xcrun stapler validate "$target" >&2
+fi

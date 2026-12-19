@@ -48,6 +48,13 @@ case $OPENCODE_RUNE_BUILD_CHANNEL in
     ;;
 esac
 
+# Package metadata: Lever's own, never OpenCode's. The environment can override it for a fork.
+maintainer=${LEVER_PACKAGE_MAINTAINER:-Lever <noreply@github.com>}
+vendor=${LEVER_PACKAGE_VENDOR:-Lever}
+homepage=${LEVER_PACKAGE_HOMEPAGE:-https://github.com/yuric/lever}
+summary="$app_name, an open-source AI coding IDE"
+description_long="$app_name is an AI coding IDE with a Kanban board, a git worktree per card, and every agent you pay for."
+
 machine=$(uname -m)
 case $machine in
   x86_64) arch=x64 deb_arch=amd64 runtime_asset_id=326011592 runtime_sha=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d ;;
@@ -157,25 +164,7 @@ icon_rpm_files+=$'\n'"/usr/$icon"
 icon_rpm_files=${icon_rpm_files#$'\n'}
 install -Dm644 "$repo_root/LICENSE" "$root/usr/$doc/LICENSE"
 install -Dm644 "$repo_root/THIRD_PARTY_NOTICES.md" "$root/usr/$doc/THIRD_PARTY_NOTICES.md"
-# Ubuntu 24.04+ restricts unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=1`).
-# Ship an AppArmor 4.0 profile (loaded in postinst only when apparmor_parser supports abi/4.0,
-# matching official Electron's .deb template) so Chromium's Linux sandbox works without --no-sandbox.
-# Each package ships its own copy under /usr/share/$slug (no file shared between the two), and both
-# install the same profile to the same /etc/apparmor.d file: the last package removed takes it away.
-apparmor_src=share/$slug/apparmor-profile
 mkdir -p "$root/usr/share/$slug"
-cat > "$root/usr/$apparmor_src" <<EOF
-abi <abi/4.0>,
-include <tunables/global>
-
-profile opencode-rune-browser-engine "@{HOME}/.local/state/co.anomaly.opencode/browser-engine/[0-9]*/OpenCode Browser Engine/opencode-browser-engine{,-helper}" flags=(unconfined) {
-  userns,
-
-  # Site-specific additions and overrides. See local/README for details.
-  include if exists <local/opencode-rune-browser-engine>
-}
-EOF
-chmod 0644 "$root/usr/$apparmor_src"
 mkdir -p "$root/usr/share/applications"
 # Use the absolute /usr/bin/$slug path so a standalone CLI earlier on PATH cannot shadow GUI
 # launches or URL-scheme dispatches from .deb/.rpm desktop entries.
@@ -191,41 +180,7 @@ Terminal=false
 MimeType=x-scheme-handler/$scheme;
 EOF
 chmod 0644 "$root/usr/$desktop"
-# Lever has no Electron predecessor, so there is no compat launcher (kept as a no-op so the RPM
-# file list below stays the same shape as upstream's).
-compat_desktop=share/applications/lever-desktop.desktop
-compat_rpm_install=""
-compat_rpm_files=""
-if false; then
-  cat > "$root/usr/$compat_desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=$app_name
-Exec=/usr/bin/$slug %u
-Icon=$slug
-Categories=Development;
-Terminal=false
-NoDisplay=true
-EOF
-  chmod 0644 "$root/usr/$compat_desktop"
-  compat_rpm_files="/usr/$compat_desktop"
-fi
-if [[ -n $compat_relaunch_link ]]; then
-  # Electron's DebUpdater/RpmUpdater calls electron.app.relaunch() after dpkg/rpm upgrades package
-  # `opencode` (`/opt/OpenCode/ai.opencode`) or `opencode-dev`
-  # (`/opt/OpenCode Dev/ai.opencode.desktop.dev`). Ship a relative compat symlink to
-  # `/usr/bin/$slug` so relaunch succeeds instead of ENOENT; `/proc/self/exe` canonicalizes
-  # through the symlink to `/usr/bin/$slug`, preserving Deb/Rpm install detection.
-  install -d -m 0755 "$root/opt" "$root/$compat_relaunch_dir"
-  ln -s "../../usr/bin/$slug" "$root/$compat_relaunch_link"
-  compat_rpm_install="cp -a \"$root/opt\" \"%{buildroot}/\""
-  relaunch_rpm_files=$(printf '%%dir "/%s"\n"/%s"' "$compat_relaunch_dir" "$compat_relaunch_link")
-  if [[ -n $compat_rpm_files ]]; then
-    compat_rpm_files="$compat_rpm_files"$'\n'"$relaunch_rpm_files"
-  else
-    compat_rpm_files="$relaunch_rpm_files"
-  fi
-fi
+# Lever has no Electron predecessor: no compat launcher and no relaunch link.
 # Normalize directory modes under $root/usr so a restrictive umask (e.g. 0077) cannot leak 0700 dirs.
 find "$root/usr" -type d -exec chmod 0755 {} +
 
@@ -234,7 +189,7 @@ find "$root/usr" -type d -exec chmod 0755 {} +
 # REST API asset endpoint (curl's built-in --retry ignores non-standard status codes like HTTP 618).
 fetch_appimage_runtime() {
   local dest=$1
-  local cache_file=${OPENCODE_RUNE_APPIMAGE_RUNTIME:-"${XDG_CACHE_HOME:-$HOME/.cache}/opencode-rune/appimage-runtime/20251108/runtime-$machine"}
+  local cache_file=${OPENCODE_RUNE_APPIMAGE_RUNTIME:-"${XDG_CACHE_HOME:-$HOME/.cache}/lever/appimage-runtime/20251108/runtime-$machine"}
   if [[ -f "$cache_file" ]] && echo "$runtime_sha  $cache_file" | sha256sum --check --status 2>/dev/null; then
     cp "$cache_file" "$dest"
     return 0
@@ -382,48 +337,37 @@ fi
 # deb and rpm versions can't carry '-': 0.0.0-dev-484 is 0.0.0~dev.484, 0.0.0-pr-12-3 is 0.0.0~pr.12.3.
 pkg_version=${version/-/\~}
 pkg_version=${pkg_version//-/.}
-rpm_obsoletes=
-case $OPENCODE_RUNE_BUILD_CHANNEL in
-  stable) rpm_obsoletes=$'Obsoletes: opencode < '$pkg_version$'\n' ;;
-  dev) rpm_obsoletes=$'Obsoletes: opencode-dev < '$pkg_version$'\n' ;;
-esac
 mkdir -p "$work/rpm"
 cat > "$work/app.spec" <<EOF
 %global __provides_exclude_from ^/usr/lib/$slug/.*$
 Name: $slug
 Version: $pkg_version
 Release: 1
-Summary: $app_name desktop client
-License: MIT
-${rpm_obsoletes}Requires: libxkbcommon.so.0()(64bit), libfontconfig.so.1()(64bit), libasound.so.2()(64bit), libnss3.so()(64bit), libnspr4.so()(64bit), libatk-1.0.so.0()(64bit), libatk-bridge-2.0.so.0()(64bit), libcups.so.2()(64bit), libdrm.so.2()(64bit), libdbus-1.so.3()(64bit), libXcomposite.so.1()(64bit), libXdamage.so.1()(64bit), libXfixes.so.3()(64bit), libXrandr.so.2()(64bit), libgbm.so.1()(64bit), libpango-1.0.so.0()(64bit), libcairo.so.2()(64bit)
+Summary: $summary
+License: Apache-2.0 AND MIT
+URL: $homepage
+Vendor: $vendor
+Packager: $maintainer
+Requires: libxkbcommon.so.0()(64bit), libfontconfig.so.1()(64bit), libasound.so.2()(64bit), libnss3.so()(64bit), libnspr4.so()(64bit), libatk-1.0.so.0()(64bit), libatk-bridge-2.0.so.0()(64bit), libcups.so.2()(64bit), libdrm.so.2()(64bit), libdbus-1.so.3()(64bit), libXcomposite.so.1()(64bit), libXdamage.so.1()(64bit), libXfixes.so.3()(64bit), libXrandr.so.2()(64bit), libgbm.so.1()(64bit), libpango-1.0.so.0()(64bit), libcairo.so.2()(64bit)
 
 %description
-$app_name native desktop client.
+$summary.
 
 %install
 mkdir -p "%{buildroot}"
 cp -a "$root/usr" "%{buildroot}/"
-$compat_rpm_install
 
 %files
 /usr/bin/$slug
 $icon_rpm_files
 /usr/$desktop
-$compat_rpm_files
+%dir /usr/share/$slug
+%dir /usr/$doc
 /usr/$doc/LICENSE
 /usr/$doc/THIRD_PARTY_NOTICES.md
-/usr/$apparmor_src
 $cli_rpm_files
 
 %post
-if command -v apparmor_status >/dev/null 2>&1 && apparmor_status --enabled >/dev/null 2>&1; then
-  if command -v apparmor_parser >/dev/null 2>&1 && apparmor_parser --skip-kernel-load --debug /usr/$apparmor_src >/dev/null 2>&1; then
-    install -Dm644 /usr/$apparmor_src /etc/apparmor.d/opencode-rune-browser-engine || true
-    if ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-      apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/opencode-rune-browser-engine || true
-    fi
-  fi
-fi
 # The desktop file's scheme and hicolor icons, known to the desktop at once.
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi
 if [ -d /usr/share/icons/hicolor ]; then
@@ -445,29 +389,7 @@ if [ -d /usr/share/icons/hicolor ]; then
     gtk4-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
   fi
 fi
-if [ "\$1" = "0" ] && [ -f /etc/apparmor.d/opencode-rune-browser-engine ] && [ ! -f /usr/share/opencode/apparmor-profile ] && [ ! -f /usr/share/opencode-dev/apparmor-profile ] && [ ! -f /usr/share/opencode-rune/apparmor-profile ]; then
-  if command -v apparmor_parser >/dev/null 2>&1 && ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-    apparmor_parser --remove /etc/apparmor.d/opencode-rune-browser-engine >/dev/null 2>&1 || true
-  fi
-  rm -f /etc/apparmor.d/opencode-rune-browser-engine
-fi
 EOF
-# The same for an opencode-rune package from before the shared profile: its %postun removes the file.
-if [[ $OPENCODE_RUNE_BUILD_CHANNEL == stable || $OPENCODE_RUNE_BUILD_CHANNEL == dev ]]; then
-  cat >> "$work/app.spec" <<EOF
-
-%triggerpostun -- opencode-rune
-if [ -f /usr/share/$slug/apparmor-profile ] && command -v apparmor_status >/dev/null 2>&1 && apparmor_status --enabled >/dev/null 2>&1; then
-  if command -v apparmor_parser >/dev/null 2>&1 && apparmor_parser --skip-kernel-load --debug /usr/share/$slug/apparmor-profile >/dev/null 2>&1; then
-    install -Dm644 /usr/share/$slug/apparmor-profile /etc/apparmor.d/opencode-rune-browser-engine || true
-    if ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-      apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/opencode-rune-browser-engine || true
-    fi
-  fi
-fi
-exit 0
-EOF
-fi
 # Keep __strip a no-op: lever-cli is a Bun single-file executable whose payload sits at EOF.
 # Use multi-threaded zstd level 19 payload (RPM 4.14+: Fedora 31+, RHEL 8+, openSUSE, Ubuntu 20.04+).
 rpmbuild -bb --define "_topdir $work/rpm" --define 'debug_package %{nil}' --define '__strip /bin/true' --define "_binary_payload w${zstd_level}T0.zstdio" "$work/app.spec"
@@ -477,39 +399,22 @@ rpm -qp --list "$stem.rpm" | grep -Fx "/usr/bin/$slug"
 for size in 16 22 24 32 48 64 128 256 512; do
   rpm -qp --list "$stem.rpm" | grep -Fx "/usr/$icon_dir/${size}x${size}/apps/$slug.png"
 done
-if [[ $OPENCODE_RUNE_BUILD_CHANNEL == stable ]]; then
-  rpm -qp --list "$stem.rpm" | grep -Fx "/usr/$compat_desktop"
-fi
-if [[ -n $compat_relaunch_link ]]; then
-  rpm -qp --list "$stem.rpm" | grep -Fx "/$compat_relaunch_link"
-  rpm -qplv "$stem.rpm" | grep -Fq "/$compat_relaunch_link -> ../../usr/bin/$slug"
-fi
 mkdir "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<EOF
 Package: $slug
 Version: $pkg_version
 Architecture: $deb_arch
-Maintainer: Anomaly <support@opencode.ai>
+Maintainer: $maintainer
+Section: devel
+Priority: optional
+Homepage: $homepage
 ${deb_replaces}Depends: libc6, libgcc-s1, libstdc++6, libasound2t64 | libasound2, libfontconfig1, libxkbcommon0, libwayland-client0, libx11-6, libnss3, libnspr4, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2, libdrm2, libdbus-1-3, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libgbm1, libpango-1.0-0, libcairo2
-Description: $app_name native desktop client
+Description: $summary
+ $description_long
 EOF
 cat > "$root/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
-# `triggered` (stable/dev, see DEBIAN/triggers) puts the profile back after an older opencode-rune's
-# postrm removed the shared /etc file.
-if [ "${1:-}" = "configure" ] || [ "${1:-}" = "triggered" ]; then
-  SRC=/usr/share/@SLUG@/apparmor-profile
-  DST=/etc/apparmor.d/opencode-rune-browser-engine
-  if [ -f "$SRC" ] && command -v apparmor_status >/dev/null 2>&1 && apparmor_status --enabled >/dev/null 2>&1; then
-    if command -v apparmor_parser >/dev/null 2>&1 && apparmor_parser --skip-kernel-load --debug "$SRC" >/dev/null 2>&1; then
-      install -Dm644 "$SRC" "$DST"
-      if ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-        apparmor_parser --replace --write-cache --skip-read-cache "$DST" || true
-      fi
-    fi
-  fi
-fi
 if [ "${1:-}" = "configure" ]; then
   # The desktop file's scheme and hicolor icons, known to the desktop at once.
   if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi
@@ -523,23 +428,10 @@ if [ "${1:-}" = "configure" ]; then
   fi
 fi
 EOF
-# An opencode-rune from before the two shared the profile removes it in its postrm; this package is
-# told of that change in its folder and restores the file.
-if [[ $OPENCODE_RUNE_BUILD_CHANNEL == stable || $OPENCODE_RUNE_BUILD_CHANNEL == dev ]]; then
-  echo "interest-noawait /usr/share/opencode-rune" > "$root/DEBIAN/triggers"
-  chmod 0644 "$root/DEBIAN/triggers"
-fi
 cat > "$root/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 set -e
 if [ "${1:-}" = "remove" ] || [ "${1:-}" = "purge" ]; then
-  DST=/etc/apparmor.d/opencode-rune-browser-engine
-  if [ -f "$DST" ] && [ ! -f /usr/share/opencode/apparmor-profile ] && [ ! -f /usr/share/opencode-dev/apparmor-profile ] && [ ! -f /usr/share/opencode-rune/apparmor-profile ]; then
-    if command -v apparmor_parser >/dev/null 2>&1 && ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-      apparmor_parser --remove "$DST" >/dev/null 2>&1 || true
-    fi
-    rm -f "$DST"
-  fi
   if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi
   if [ -d /usr/share/icons/hicolor ]; then
     touch --no-create /usr/share/icons/hicolor || true
@@ -551,7 +443,6 @@ if [ "${1:-}" = "remove" ] || [ "${1:-}" = "purge" ]; then
   fi
 fi
 EOF
-sed -i "s|@SLUG@|$slug|g" "$root/DEBIAN/postinst"
 chmod 0755 "$root/DEBIAN/postinst" "$root/DEBIAN/postrm"
 # Use xz (not zstd): Debian 12 ships dpkg 1.21.22 which rejects zstd-compressed .deb archives.
 dpkg-deb "${deb_xz_flags[@]}" --root-owner-group --build "$root" "$stem.deb"
@@ -577,12 +468,6 @@ grep -Fxq "MimeType=x-scheme-handler/$scheme;" "$work/installed/usr/$desktop"
 for size in 16 22 24 32 48 64 128 256 512; do
   [[ -f "$work/installed/usr/$icon_dir/${size}x${size}/apps/$slug.png" ]]
 done
-if [[ $OPENCODE_RUNE_BUILD_CHANNEL == stable ]]; then
-  grep -Fxq "NoDisplay=true" "$work/installed/usr/$compat_desktop"
-  if grep -q "^MimeType=" "$work/installed/usr/$compat_desktop"; then echo "The hidden desktop file must not claim the scheme" >&2; exit 1; fi
-  if grep -q "^StartupWMClass=" "$work/installed/usr/$compat_desktop"; then echo "The hidden desktop file must not claim StartupWMClass" >&2; exit 1; fi
-  grep -Fxq "Exec=/usr/bin/$slug %u" "$work/installed/usr/$compat_desktop"
-fi
 if [[ -n $compat_relaunch_link ]]; then
   [[ -L "$work/installed/$compat_relaunch_link" ]]
   [[ $(readlink "$work/installed/$compat_relaunch_link") == "../../usr/bin/$slug" ]]
