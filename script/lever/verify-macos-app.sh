@@ -96,6 +96,10 @@ def fail(what, snap):
     rpc("snap", {"path": f"{out}/{snap}"})
     sys.exit(f"{what}; {snap} shows the window")
 
+# A GitHub macOS runner opens the window at 1024x674; use that size everywhere, so a run on a bigger
+# screen lays out the same as CI and finds the same problems.
+rpc("window.resize", {"width": 1024, "height": 674})
+
 # The board command exists once the plugin has loaded; press it until the columns come back from the server.
 deadline = time.time() + 120
 while not wait_text("No cards", 5):
@@ -109,6 +113,15 @@ key("Escape")
 key(",", cmd=True)
 if not wait_text("Credentials", 15):
     fail("Settings did not open", "settings-failed.png")
+# A tap needs the element on screen. At 1024x674 the end of the Settings list is below the fold, so
+# wheel over the list (a negative dy scrolls down) until Credentials is inside it.
+nav = rpc("find", {"key": "settings-nav-groups-scroll-area"})["match"]["rect"]
+for _ in range(10):
+    item = rpc("find", {"key": "settings-nav-lever.credentials"})["match"]["rect"]
+    if item[1] + item[3] <= nav[1] + nav[3]:
+        break
+    rpc("input", {"event": {"type": "wheel", "x": nav[0] + nav[2] / 2, "y": nav[1] + nav[3] / 2, "dy": -200}})
+    time.sleep(0.3)
 rpc("input", {"event": {"type": "tap", "key": "settings-nav-lever.credentials"}})
 if not wait_text("No credentials yet", 30):
     fail("Settings → Credentials did not load", "credentials-failed.png")
