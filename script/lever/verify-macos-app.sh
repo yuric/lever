@@ -18,7 +18,10 @@ OUT=$(cd "$OUT" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/lever-verify.XXXXXX")
 H=$work/home
 support="$H/Library/Application Support"
-mkdir -p "$H" "$work/tmp"
+# Rune's inspect `snap` writes only under the app's working directory or temp directory, so the
+# screenshots go to the app's TMPDIR and are copied to OUT on exit (OUT may be anywhere, like $RUNNER_TEMP).
+snaps=$work/tmp/snaps
+mkdir -p "$H" "$snaps"
 isolated=(env -i HOME="$H" USER="${USER:-$(id -un)}" LOGNAME="${USER:-$(id -un)}" SHELL=/bin/zsh
   PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp" LEVER_HOME="$H/.lever"
   XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_STATE_HOME="$H/.local/state" XDG_CACHE_HOME="$H/.cache")
@@ -36,6 +39,7 @@ cleanup() {
   staged=$(find "$support" -path '*/cli/*/lever-cli' -type f 2>/dev/null | head -1)
   [ -z "$staged" ] || "${isolated[@]}" "$staged" service stop > /dev/null 2>&1 || true
   for pid in $(pgrep -f -- "$work/" || true); do kill "$pid" 2>/dev/null || true; done
+  cp "$snaps"/*.png "$OUT"/ 2>/dev/null || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -90,7 +94,7 @@ def wait_text(text, timeout):
 
 def fail(what, snap):
     rpc("snap", {"path": f"{out}/{snap}"})
-    sys.exit(f"{what}; the window is in {out}/{snap}")
+    sys.exit(f"{what}; {snap} shows the window")
 
 # The board command exists once the plugin has loaded; press it until the columns come back from the server.
 deadline = time.time() + 120
@@ -112,7 +116,7 @@ rpc("snap", {"path": f"{out}/credentials.png"})
 print("credentials: loaded (empty list from the server)")
 rpc("quit", {"confirm": True})
 PY
-python3 -I "$work/drive.py" "$sock" "$OUT"
+python3 -I "$work/drive.py" "$sock" "$snaps"
 for _ in $(seq 1 20); do kill -0 "$app_pid" 2>/dev/null || break; sleep 0.5; done
 app_pid=
 echo "Lever.app verified; screenshots in $OUT"
