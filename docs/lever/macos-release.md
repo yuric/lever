@@ -165,7 +165,7 @@ build signs and notarizes, and the release notes say so. A build with only some 
 secrets:
 
 ```bash
-script/lever/set-macos-secrets.sh --keychain ~/Downloads/AuthKey_KEYID.p8 <issuer-id>   # API key
+script/lever/set-macos-secrets.sh --keychain ~/Downloads/AuthKey_KEYID.p8 [issuer-id]   # API key
 script/lever/set-macos-secrets.sh --keychain [you@example.com]                          # Apple ID
 ```
 

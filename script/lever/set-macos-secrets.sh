@@ -2,7 +2,7 @@
 # Adds the repository secrets that turn on Developer ID signing and notarization for Lever's Mac builds, from your
 # Mac. Prints no secret.
 #
-#   script/lever/set-macos-secrets.sh --keychain <AuthKey_KEYID.p8> <issuer-id>     notarize with an API key
+#   script/lever/set-macos-secrets.sh --keychain <AuthKey_KEYID.p8> [issuer-id]     notarize with an API key
 #   script/lever/set-macos-secrets.sh --keychain [apple-id]                         or with an Apple ID
 #
 # Instead of --keychain, the first argument can be a .p12 you exported yourself (it asks for its password); left
@@ -12,7 +12,7 @@
 #                      and no other identity, into a .p12 with a random password that is deleted afterwards
 #                      (export-identity-macos.swift). macOS asks you to allow the export: your login password.
 #   AuthKey_KEYID.p8   an App Store Connect API key, under the name Apple downloads it with (the key id is in it)
-#   issuer-id          the issuer id shown above the API keys in App Store Connect
+#   issuer-id          the issuer id shown above the API keys in App Store Connect (asked for when left out)
 #   apple-id           your Apple Account's email (asked for when left out); it asks for an app-specific password
 #                      for it, made at account.apple.com → Sign-In and Security → App-Specific Passwords. The team id
 #                      is the certificate's.
@@ -32,25 +32,30 @@ check=$work/check.keychain-db
 trap 'security delete-keychain "$check" 2> /dev/null || true; rm -rf "$work"' EXIT
 chmod 700 "$work"
 
-case $# in
-  0 | 1 | 2) method=apple-id p12=${1:-} apple_id=${2:-}
-     if [ -z "$p12" ]; then
-       read -r -p "Drag the .p12 file here, then press Return: " p12
-       # A dragged path comes with a trailing space and its spaces escaped or quoted.
-       p12=${p12%"${p12##*[![:space:]]}"} p12=${p12//\\/} p12=${p12#\'} p12=${p12%\'} p12=${p12#\"} p12=${p12%\"}
-     fi
-     [ -n "$apple_id" ] || read -r -p "Apple ID email: " apple_id
-     [[ $apple_id =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || fail "$apple_id is not an email address" ;;
-  3) method=key p12=$1 p8=$2 issuer=$3
-     [ -s "$p8" ] || fail "no .p8 at $p8"
-     grep -q -- '-----BEGIN PRIVATE KEY-----' "$p8" || fail "$p8 is not an App Store Connect API key (.p8)"
-     key_id=$(basename "$p8" .p8)
-     key_id=${key_id#AuthKey_}
-     [[ $key_id =~ ^[A-Z0-9]{10}$ ]] || fail "keep the key's file name as Apple downloads it, AuthKey_<KEYID>.p8"
-     [[ $issuer =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
-       fail "the issuer id looks like 01234567-89ab-cdef-0123-456789abcdef" ;;
-  *) fail "usage: set-macos-secrets.sh <--keychain | DeveloperID.p12> <AuthKey_KEYID.p8> <issuer-id> | [--keychain | DeveloperID.p12] [apple-id]" ;;
-esac
+[ $# -le 3 ] || fail "usage: set-macos-secrets.sh <--keychain | DeveloperID.p12> <AuthKey_KEYID.p8> [issuer-id] | [--keychain | DeveloperID.p12] [apple-id]"
+p12=${1:-}
+if [ -z "$p12" ]; then
+  read -r -p "Drag the .p12 file here, then press Return: " p12
+  # A dragged path comes with a trailing space and its spaces escaped or quoted.
+  p12=${p12%"${p12##*[![:space:]]}"} p12=${p12//\\/} p12=${p12#\'} p12=${p12%\'} p12=${p12#\"} p12=${p12%\"}
+fi
+if [[ ${2:-} == *.p8 ]]; then
+  method=key p8=$2 issuer=${3:-}
+  [ -s "$p8" ] || fail "no .p8 at $p8"
+  grep -q -- '-----BEGIN PRIVATE KEY-----' "$p8" || fail "$p8 is not an App Store Connect API key (.p8)"
+  key_id=$(basename "$p8" .p8)
+  key_id=${key_id#AuthKey_}
+  [[ $key_id =~ ^[A-Z0-9]{10}$ ]] || fail "keep the key's file name as Apple downloads it, AuthKey_<KEYID>.p8"
+  [ -n "$issuer" ] || read -r -p "Issuer ID (shown above the keys in App Store Connect): " issuer
+  issuer=$(printf '%s' "$issuer" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+  [[ $issuer =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
+    fail "the issuer id looks like 01234567-89ab-cdef-0123-456789abcdef"
+else
+  [ $# -le 2 ] || fail "the second argument is the API key, AuthKey_<KEYID>.p8, or an Apple ID"
+  method=apple-id apple_id=${2:-}
+  [ -n "$apple_id" ] || read -r -p "Apple ID email: " apple_id
+  [[ $apple_id =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || fail "$apple_id is not an email address"
+fi
 gh secret list --repo "$repo" > /dev/null || fail "gh can't read $repo's secrets; run gh auth login first"
 
 if [ "$p12" = --keychain ]; then
