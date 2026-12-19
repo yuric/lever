@@ -48,7 +48,7 @@
   "chart.mode.totalTitle": "Wzrost skumulowany",
   "error.previewUnavailable": "Podgląd niedostępny dla tego elementu.",
   "error.toolsUnavailable": "Definicje narzędzi są dostępne tylko wtedy, gdy obszar roboczy sesji jest zamontowany.",
-  "error.upgradeServer": "Podział kontekstu wymaga nowszego serwera OpenCode. Zaktualizuj serwer i spróbuj ponownie.",
+  "error.upgradeServer": "Podział kontekstu wymaga nowszego serwera Lever. Zaktualizuj serwer i spróbuj ponownie.",
   "error.verbatimUnavailable": "Serwer nie zwrócił dosłownego tekstu dla tego elementu.",
   "export.note.mediaOmitted": "pominięto media wbudowane, aby zmieścić się w pamięci",
   "export.note.truncated": "przycięto do 12 MB",

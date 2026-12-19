@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "גידול מצטבר",
   "error.previewUnavailable": "תצוגה מקדימה אינה זמינה עבור פריט זה.",
   "error.toolsUnavailable": "הגדרות כלים זמינות רק כאשר סביבת העבודה של ההפעלה מחוברת.",
-  "error.upgradeServer": "פירוט ההקשר דורש שרת OpenCode חדש יותר. יש לשדרג את השרת ולנסות שוב.",
+  "error.upgradeServer": "פירוט ההקשר דורש שרת Lever חדש יותר. יש לשדרג את השרת ולנסות שוב.",
   "error.verbatimUnavailable": "השרת לא החזיר טקסט מדויק עבור פריט זה.",
   "export.note.mediaOmitted": "מדיה מוטמעת הושמטה כדי להתאים לזיכרון",
   "export.note.truncated": "נקטע ב-12 MB",

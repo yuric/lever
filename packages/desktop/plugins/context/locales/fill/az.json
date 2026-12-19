@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Kumulyativ artım",
   "error.previewUnavailable": "Bu element üçün önizləmə əlçatan deyil.",
   "error.toolsUnavailable": "Alət tərifləri yalnız sessiya iş sahəsi qoşulu olduqda əlçatandır.",
-  "error.upgradeServer": "Kontekst bölgüsü daha yeni OpenCode serveri tələb edir. Serverinizi yeniləyin və yenidən cəhd edin.",
+  "error.upgradeServer": "Kontekst bölgüsü daha yeni Lever serveri tələb edir. Serverinizi yeniləyin və yenidən cəhd edin.",
   "error.verbatimUnavailable": "Server tərəfindən bu element üçün eynilə mətn qaytarılmadı.",
   "export.note.mediaOmitted": "yaddaşa sığması üçün daxili media buraxıldı",
   "export.note.truncated": "12 MB-da kəsildi",

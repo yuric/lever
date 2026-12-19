@@ -168,7 +168,7 @@
   "export.note.mediaOmitted": "ur ddan ara yifuyla n multimedia yellan deg uḍris akken ad yenqes useqdec n tkatut",
   "export.note.truncated": "yettwagzem ɣer 12 MB",
   "export.success.withNotes": "{{filename}} ({{notes}})",
-  "error.upgradeServer": "Talqayt n usatal tesra lqem amaynut ugar n uqeddac OpenCode. Leqqem aqeddac-ik, sakin ɛreḍ tikkelt-nniḍen.",
+  "error.upgradeServer": "Talqayt n usatal tesra lqem amaynut ugar n uqeddac Lever. Leqqem aqeddac-ik, sakin ɛreḍ tikkelt-nniḍen.",
   "error.previewUnavailable": "Taskant ur telli ara i uferdis-a.",
   "error.verbatimUnavailable": "Aqeddac ur d-yerri ara aḍris n uferdis-a akken yella.",
   "error.toolsUnavailable": "Tibadutin n yifecka llant kan mi ara tili tallunt n umahil n tɣimit tettwarkeb.",

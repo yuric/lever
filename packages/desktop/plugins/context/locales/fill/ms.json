@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Pertumbuhan terkumpul",
   "error.previewUnavailable": "Pratonton tidak tersedia untuk item ini.",
   "error.toolsUnavailable": "Takrifan alat hanya tersedia semasa ruang kerja sesi dipasang.",
-  "error.upgradeServer": "Pecahan konteks memerlukan pelayan OpenCode yang lebih baharu. Naik taraf pelayan anda dan cuba semula.",
+  "error.upgradeServer": "Pecahan konteks memerlukan pelayan Lever yang lebih baharu. Naik taraf pelayan anda dan cuba semula.",
   "error.verbatimUnavailable": "Teks verbatim tidak dikembalikan oleh pelayan untuk item ini.",
   "export.note.mediaOmitted": "media sebaris ditinggalkan agar muat memori",
   "export.note.truncated": "dipotong pada 12 MB",

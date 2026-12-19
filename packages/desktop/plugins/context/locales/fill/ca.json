@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "Creixement acumulat",
   "error.previewUnavailable": "La previsualització no està disponible per a aquest element.",
   "error.toolsUnavailable": "Les definicions d'eines només estan disponibles mentre l'espai de treball de la sessió estigui muntat.",
-  "error.upgradeServer": "El desglossament del context requereix un servidor OpenCode més recent. Actualitzeu el servidor i reintenteu-ho.",
+  "error.upgradeServer": "El desglossament del context requereix un servidor Lever més recent. Actualitzeu el servidor i reintenteu-ho.",
   "error.verbatimUnavailable": "El servidor no ha retornat el text literal per a aquest element.",
   "export.note.mediaOmitted": "contingut multimèdia inserit omès per ajustar-se a la memòria",
   "export.note.truncated": "truncat a 12 MB",

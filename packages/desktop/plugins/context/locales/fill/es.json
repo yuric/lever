@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "Crecimiento acumulado",
   "error.previewUnavailable": "Vista previa no disponible para este elemento.",
   "error.toolsUnavailable": "Las definiciones de herramientas solo están disponibles mientras el espacio de trabajo de la sesión está montado.",
-  "error.upgradeServer": "El desglose de contexto requiere un servidor OpenCode más reciente. Actualiza tu servidor y vuelve a intentarlo.",
+  "error.upgradeServer": "El desglose de contexto requiere un servidor Lever más reciente. Actualiza tu servidor y vuelve a intentarlo.",
   "error.verbatimUnavailable": "El servidor no devolvió texto literal para este elemento.",
   "export.note.mediaOmitted": "multimedia integrada omitida para ajustar a la memoria",
   "export.note.truncated": "truncado a 12 MB",

@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Umumiy oʻsish",
   "error.previewUnavailable": "Bu element uchun oldindan koʻrish mavjud emas.",
   "error.toolsUnavailable": "Vosita taʼriflari faqat sessiya ish maydoni ulangan paytda mavjud.",
-  "error.upgradeServer": "Kontekst tafsiloti uchun yangiroq OpenCode serveri kerak. Serverni yangilang va qayta urining.",
+  "error.upgradeServer": "Kontekst tafsiloti uchun yangiroq Lever serveri kerak. Serverni yangilang va qayta urining.",
   "error.verbatimUnavailable": "Server bu element uchun aynan matnni qaytarmadi.",
   "export.note.mediaOmitted": "xotiraga sigʻishi uchun ichki media oʻtkazib yuborildi",
   "export.note.truncated": "12 MB da qisqartirildi",

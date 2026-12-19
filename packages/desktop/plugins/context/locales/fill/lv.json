@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "Kumulatīvais pieaugums",
   "error.previewUnavailable": "Šim vienumam priekšskatījums nav pieejams.",
   "error.toolsUnavailable": "Rīku definīcijas ir pieejamas tikai tad, kad sesijas darba vieta ir pievienota.",
-  "error.upgradeServer": "Konteksta sadalījumam nepieciešams jaunāks OpenCode serveris. Atjauniniet serveri un mēģiniet vēlreiz.",
+  "error.upgradeServer": "Konteksta sadalījumam nepieciešams jaunāks Lever serveris. Atjauniniet serveri un mēģiniet vēlreiz.",
   "error.verbatimUnavailable": "Serveris šim vienumam neatgrieza burtisku tekstu.",
   "export.note.mediaOmitted": "iekļautie mediji izlaisti, lai ietilptu atmiņā",
   "export.note.truncated": "saīsināts līdz 12 MB",

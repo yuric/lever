@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "Kumulativni rast",
   "error.previewUnavailable": "Pregled nije dostupan za ovu stavku.",
   "error.toolsUnavailable": "Definicije alata dostupne su samo dok je radni prostor sesije montiran.",
-  "error.upgradeServer": "Analiza konteksta zahtijeva noviji OpenCode poslužitelj. Nadogradite poslužitelj i pokušajte ponovno.",
+  "error.upgradeServer": "Analiza konteksta zahtijeva noviji Lever poslužitelj. Nadogradite poslužitelj i pokušajte ponovno.",
   "error.verbatimUnavailable": "Poslužitelj nije vratio doslovni tekst za ovu stavku.",
   "export.note.mediaOmitted": "ugrađeni mediji izostavljeni radi memorije",
   "export.note.truncated": "skraćeno na 12 MB",

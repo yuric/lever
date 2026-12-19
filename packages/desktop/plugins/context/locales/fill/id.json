@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Pertumbuhan kumulatif",
   "error.previewUnavailable": "Pratinjau tidak tersedia untuk item ini.",
   "error.toolsUnavailable": "Definisi alat hanya tersedia saat ruang kerja sesi terpasang.",
-  "error.upgradeServer": "Rincian konteks memerlukan server OpenCode yang lebih baru. Perbarui server Anda dan coba lagi.",
+  "error.upgradeServer": "Rincian konteks memerlukan server Lever yang lebih baru. Perbarui server Anda dan coba lagi.",
   "error.verbatimUnavailable": "Teks verbatim tidak dikembalikan oleh server untuk item ini.",
   "export.note.mediaOmitted": "media sebaris dihilangkan agar muat di memori",
   "export.note.truncated": "terpotong pada 12 MB",

@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Kumulativ tillväxt",
   "error.previewUnavailable": "Förhandsgranskning är inte tillgänglig för detta objekt.",
   "error.toolsUnavailable": "Verktygsdefinitioner är endast tillgängliga medan sessionens arbetsyta är monterad.",
-  "error.upgradeServer": "Kontextuppdelning kräver en nyare OpenCode-server. Uppgradera servern och försök igen.",
+  "error.upgradeServer": "Kontextuppdelning kräver en nyare Lever-server. Uppgradera servern och försök igen.",
   "error.verbatimUnavailable": "Ordagrann text returnerades inte av servern för detta objekt.",
   "export.note.mediaOmitted": "inbäddad media utelämnades för att rymmas i minnet",
   "export.note.truncated": "avkortad vid 12 MB",

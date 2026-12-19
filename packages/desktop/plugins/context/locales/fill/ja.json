@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "累積推移",
   "error.previewUnavailable": "この項目のプレビューは利用できません。",
   "error.toolsUnavailable": "ツール定義はセッションのワークスペースがマウントされている間のみ利用可能です。",
-  "error.upgradeServer": "コンテキストの内訳には新しい OpenCode サーバーが必要です。サーバーをアップグレードして再試行してください。",
+  "error.upgradeServer": "コンテキストの内訳には新しい Lever サーバーが必要です。サーバーをアップグレードして再試行してください。",
   "error.verbatimUnavailable": "この項目の原文テキストはサーバーから返されませんでした。",
   "export.note.mediaOmitted": "メモリに収めるためインラインメディアを省略",
   "export.note.truncated": "12 MB で切り詰め",
