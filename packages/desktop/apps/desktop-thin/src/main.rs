@@ -14,17 +14,17 @@
 //! new build's exe already on a machine that ran an earlier one: 25-48 ms where a never-seen
 //! small exe took 391-1,654 ms.
 //!
-//! The library is this file's own path with `.dll` for `.exe`: `opencode-desktop.dll` beside
-//! `opencode-desktop.exe` in an install, and the same for a copy under another name (the
+//! The library is this file's own path with `.dll` for `.exe`: `Lever.dll` beside `Lever.exe` in
+//! an install (`win_install::{EXE, DLL}`), and the same for a copy under another name (the
 //! uninstaller's in the temp folder, which the app copies with its library).
 //!
 //! An update's helper (`opencode-update-helper-*.exe` / `rune-update-helper-*.exe`) is a hard
 //! link to the staged version's exe in the updates folder, started with
 //! `--apply-update ... --staged <folder>`. Before loading the companion library, the helper
-//! verifies `<staged>\opencode-desktop.dll`, skips work when `library` already shares the same
+//! verifies `<staged>\Lever.dll`, skips work when `library` already shares the same
 //! non-zero Win32 file identity, and otherwise stages into an exclusively created temp sibling
 //! before atomically replacing `library` via `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` — failing
-//! closed rather than loading a stale DLL or ever touching an installed `opencode-desktop.dll`.
+//! closed rather than loading a stale DLL or ever touching an installed `Lever.dll`.
 
 #[cfg(windows)]
 #[path = "../../desktop/src/workspace/servers/sidecar/trampoline.rs"]
@@ -48,8 +48,8 @@ mod thin {
     use std::os::windows::io::AsRawHandle as _;
     use std::path::{Path, PathBuf};
 
-    /// The library's name in an install folder (`apps/installer/scripts/package.ps1`).
-    const LIBRARY: &str = "opencode-desktop.dll";
+    /// The library's name in an install folder (`win_install::DLL`, `apps/installer/scripts/package.ps1`).
+    const LIBRARY: &str = "Lever.dll";
     /// The library's one export (`apps/desktop-library/src/lib.rs`).
     const ENTRY: &[u8] = b"opencode_desktop_run\0";
     const HELPER_PREFIXES: &[&str] = &["opencode-update-helper-", "rune-update-helper-"];
@@ -209,7 +209,7 @@ mod thin {
         entry()
     }
 
-    /// Validates `--staged <dir>\opencode-desktop.dll`, skips work if `library` already shares
+    /// Validates `--staged <dir>\Lever.dll`, skips work if `library` already shares
     /// its exact non-zero Win32 file identity, and otherwise stages into an exclusively created
     /// temp sibling before atomically replacing `library` via `MoveFileExW`.
     fn refresh_staged_library(library: &Path) -> Result<(), String> {

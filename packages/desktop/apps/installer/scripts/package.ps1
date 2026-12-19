@@ -1,9 +1,14 @@
-# Builds OpenCode (Rune)'s Windows artifacts into -Out:
+# Builds Lever's Windows artifacts into -Out:
 #
-#   OpenCode-Rune-<version>-windows-<arch>.tar.zst    the install folder (opencode-desktop.exe, opencode-desktop.dll,
-#                                                     i18n/ non-English locales, the toasts' icon, the licences), the updater's windows-<arch>-zst target
-#   OpenCode-Rune-<version>-windows-<arch>.zip        legacy DEFLATE zip of the same folder (windows-<arch> target)
-#   OpenCode-Rune-<version>-windows-<arch>-setup.exe  the setup, with the .tar.zst payload embedded
+#   Lever-<version>-windows-<arch>.tar.zst    the install folder (Lever.exe, Lever.dll, lever-cli.exe and
+#                                             lever-cli.version, i18n/ non-English locales, the toasts' icon,
+#                                             the licences), the archive the setup embeds
+#   Lever-<version>-windows-<arch>.zip        DEFLATE zip of the same folder
+#   Lever-<version>-windows-<arch>-setup.exe  the setup, with the .tar.zst payload embedded
+#
+# script/lever/package-windows.ps1 runs this for a Lever release, with OPENCODE_RUNE_CLI_BIN set to
+# the Lever CLI it built: scripts/fetch-cli.mjs stages that as lever-cli.exe beside Lever.exe, where
+# the app looks for it (apps/desktop/src/workspace/servers/sidecar/cli.rs, `find_bundled_cli`).
 #
 #   pwsh apps/installer/scripts/package.ps1 -Out <folder> [-Profile release|dev] [-Arch x64|arm64]
 #        [-Cargo <command>] [-Payload <archive>] [-NoPgo] [-StaleProfileOk]
@@ -32,18 +37,16 @@
 #       and `setup.exe` (intended for local training or local A/B runs).
 #
 # Environment, as the macOS build reads it (every artifact of a build gets the same):
-#   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `opencode-desktop --version` must report them
-#   OPENCODE_RUNE_WINDOW_TITLE                           default "OpenCode" on stable, "OpenCode Dev" on dev/other
-#   OPENCODE_RUNE_BUNDLE_ID                              default "ai.opencode.desktop" on stable, "ai.opencode.desktop.dev" on dev, "ai.opencode.desktop.local" on other
-#   OPENCODE_RUNE_URL_SCHEME                             default "opencode" on stable/dev, "opencode-local" on other
+#   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `Lever.exe --version` must report them
+#   OPENCODE_RUNE_WINDOW_TITLE                           default "Lever" on stable, "Lever Dev" on dev/other
+#   OPENCODE_RUNE_BUNDLE_ID                              default "com.ycstudios.lever" on stable, "com.ycstudios.lever.dev" on dev, "com.ycstudios.lever.local" on other
+#   OPENCODE_RUNE_URL_SCHEME                             default "lever" on stable/dev, "lever-local" on other
+#   OPENCODE_RUNE_CLI_BIN                                the Lever CLI (`lever.exe`) to bundle; OPENCODE_RUNE_BUNDLE_CLI=0 bundles none
 #
 # -Cargo runs cargo another way, such as a build throttle ("pwsh tools/cargo.ps1 +1.99.1").
 #
-# .github/workflows/release.yml runs this script in build-windows (x64 and arm64;
-# the unsigned setups go to the rolling GitHub pre-release), signs the install folder through
-# Azure Artifact Signing, runs it again with -Payload around the signed .tar.zst, signs that setup,
-# and publishes the .tar.zst as windows-<arch>-zst, legacy .zip as windows-<arch>, and setup as
-# windows-<arch>-setup.
+# .github/workflows/lever-build-windows.yml runs it through script/lever/package-windows.ps1 on a
+# runner of each architecture. Lever's builds are unsigned (docs/lever/windows-release.md).
 param(
     [Parameter(Mandatory)] [string] $Out,
     [ValidateSet('release', 'release-thin', 'dev')] [string] $Profile = 'release',
@@ -76,7 +79,10 @@ $profileDir = switch ($Profile) { 'release' { 'release' } 'release-thin' { 'rele
 [string[]]$profileFlags = @(switch ($Profile) { 'release' { '--release' } 'release-thin' { '--profile', 'release-thin' } default { } })
 $bin = Join-Path $target $profileDir
 [string[]]$flags = $profileFlags + @(if ($cross) { '--target', $triple })
-$stem = "OpenCode-Rune-$version-windows-$Arch"
+$stem = "Lever-$version-windows-$Arch"
+# The installed exe and library: `win_install::{EXE, DLL}` (crates/win-install/src/product.rs).
+$exeName = 'Lever.exe'
+$dllName = 'Lever.dll'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 
@@ -114,8 +120,8 @@ if ($Payload) {
         Write-Warning 'Building an instrumented PGO training artifact: use for training only, never distribute or install.'
     }
 
-    # Externalize non-English locales into i18n/ beside opencode-desktop.exe
-    # (crates/opencode-i18n/build.rs, src/bundle.rs) so opencode-desktop.dll embeds English only
+    # Externalize non-English locales into i18n/ beside Lever.exe
+    # (crates/opencode-i18n/build.rs, src/bundle.rs) so Lever.dll embeds English only
     # (~8 MiB removed from .rdata). Local `cargo run` leaves this unset and keeps all locales embedded.
     $prevBundleAssets = $env:OPENCODE_RUNE_BUNDLE_ASSETS
     $env:OPENCODE_RUNE_BUNDLE_ASSETS = '1'
@@ -127,8 +133,8 @@ if ($Payload) {
             # source (perf/README.md). Only the debug directory of the exe differs from a build without:
             # release.ps1 asks for the line tables, in a way that keeps every symbol's name.
             $symbols = $env:OPENCODE_RUNE_SYMBOLS -eq '1' -or $env:GITHUB_HEAD_REF -match 'symbols'
-            # The shipped app is two files: a thin opencode-desktop.exe (apps/desktop-thin) that loads the
-            # app from opencode-desktop.dll beside it (apps/desktop-library: the same code, allocator and
+            # The shipped app is two files: a thin Lever.exe (apps/desktop-thin) that loads the
+            # app from Lever.dll beside it (apps/desktop-library: the same code, allocator and
             # profile as the one-file exe). Windows Defender checks a new exe before its first process
             # exists at 30-36 ms per MiB of the exe, and does not check a library that way
             # (apps/desktop-thin/src/main.rs has the numbers).
@@ -180,10 +186,10 @@ if ($Payload) {
     $stage = Join-Path $Out 'stage'
     Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
     New-Item -ItemType Directory $stage | Out-Null
-    $exe = Join-Path $stage 'opencode-desktop.exe'
+    $exe = Join-Path $stage $exeName
     if ($thin) {
         Copy-Item (Join-Path $appBin 'opencode-desktop-thin.exe') $exe
-        Copy-Item (Join-Path $appBin 'opencode_desktop_app.dll') (Join-Path $stage 'opencode-desktop.dll')
+        Copy-Item (Join-Path $appBin 'opencode_desktop_app.dll') (Join-Path $stage $dllName)
     } else {
         Copy-Item (Join-Path $appBin 'opencode-desktop.exe') $exe
     }
@@ -235,12 +241,12 @@ if ($Payload) {
             }
             if ($smokeRaw) { Remove-Item -Recurse -Force $smokeRaw -ErrorAction SilentlyContinue }
         }
-        if ($reported -ne "opencode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
+        if ($reported -ne "lever $version ($channel)") { throw "$exeName --version reported '$reported', expected 'lever $version ($channel)'" }
     }
     if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
-        $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }
+        $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to stage the bundled lever-cli.' }
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
-        if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
+        if ($LASTEXITCODE -ne 0) { throw 'staging the bundled lever-cli failed' }
     }
     $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon-dev/art-512.png' }
     Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')
@@ -251,7 +257,7 @@ if ($Payload) {
         if ($isRelease -and $symbols) {
             Copy-Item (Join-Path $appBin $(if ($thin) { 'opencode_desktop_app.pdb' } else { 'opencode_desktop.pdb' })) $Out
         }
-        $stagedFiles = @(if ($thin) { $exe, (Join-Path $stage 'opencode-desktop.dll') } else { $exe })
+        $stagedFiles = @(if ($thin) { $exe, (Join-Path $stage $dllName) } else { $exe })
         foreach ($file in $stagedFiles) {
             $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
             '{0}  {1}  {2:N0} bytes' -f $hash, (Split-Path -Leaf $file), (Get-Item $file).Length
