@@ -25,8 +25,8 @@ The setup installs Lever for the current user, with no administrator prompt, int
 
 `/S` is the same as `--silent`. It adds Lever to the Start menu and to Apps & features (publisher
 Lever), and registers the `lever://` URL scheme and Lever's notifications. To uninstall, use
-Apps & features, or run `"%LOCALAPPDATA%\Programs\Lever\Lever.exe" --uninstall` (add `--quiet` for
-no dialog, `--delete-data` to delete settings and caches too).
+Apps & features, or run `"%LOCALAPPDATA%\Programs\Lever\Lever.exe" --uninstall` (`--quiet` prints
+no errors; `--purge` also deletes Lever's settings folder). Settings stay otherwise.
 
 The install folder holds `Lever.exe` and `Lever.dll` (the app), `lever-cli.exe` and
 `lever-cli.version` (the CLI the app starts its server from), `i18n\`, the licences and

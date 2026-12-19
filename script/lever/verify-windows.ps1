@@ -76,15 +76,27 @@ function Expect-Machine([string] $Path) {
     Expect ($found -eq $machine) ('{0} is {1} code (machine 0x{2:X4})' -f (Split-Path -Leaf $Path), $Arch, $found)
 }
 
-# Starts a program with each argument quoted as needed and waits for it alone (not for what it starts).
-function Invoke-Program([string] $File, [string[]] $Arguments, [int] $TimeoutSeconds = 600) {
+# Starts a program with each argument quoted as needed and waits for it alone (not for what it
+# starts). With -Output, what it prints goes to that file.
+function Invoke-Program([string] $File, [string[]] $Arguments, [int] $TimeoutSeconds = 600, [string] $Output = '') {
     $info = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
     $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = [bool]$Output
+    $info.RedirectStandardError = [bool]$Output
     $process = [Diagnostics.Process]::Start($info)
+    if ($Output) {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+    }
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $process.Kill()
         Fail "$File $($Arguments -join ' ') did not finish in $TimeoutSeconds s"
+    }
+    if ($Output) {
+        # A detached child that kept the pipes open must not hold this up.
+        $text = @($stdout, $stderr | ForEach-Object { if ($_.Wait(5000)) { $_.Result } })
+        Add-Content -LiteralPath $Output -Value "> $File $($Arguments -join ' ') (exit $($process.ExitCode))", $text
     }
     return $process.ExitCode
 }
@@ -206,13 +218,20 @@ function Check-Install([string] $Root, [string] $Label) {
     return $aumid.CustomActivator
 }
 
-# Runs the QuietUninstallString Apps & features has, with a log, and waits for the install to go.
+# Runs the QuietUninstallString Apps & features has and waits for the install to go. The app's
+# `--uninstall` is rune-update's (`win_install::cli`, ahead of the app's own in `run_native`): it
+# takes `--root`, `--quiet` and `--purge`, and a helper copied to %TEMP% unregisters and deletes.
 function Invoke-Uninstall([string] $Root, [string] $Label, [string] $Activator) {
     $quiet = (Get-ItemProperty -LiteralPath "$uninstallKey\$appId").QuietUninstallString
     if ($quiet -notmatch '^"([^"]+)" (.+)$') { Fail "unexpected QuietUninstallString: $quiet" }
     $exe = $Matches[1]
-    $arguments = @($Matches[2] -split ' ') + @('--log', (Join-Path $Diag "uninstall-$Label.log"))
-    $code = Invoke-Program $exe $arguments 180
+    $log = Join-Path $Diag "uninstall-$Label.log"
+    $code = Invoke-Program $exe @($Matches[2] -split ' ') 180 $log
+    if ($code -ne 0) {
+        # --quiet prints nothing: the same without it says why.
+        $null = Invoke-Program $exe @('--uninstall') 180 $log
+        Note "      $(Get-Content -LiteralPath $log -Raw)"
+    }
     Expect ($code -eq 0) "$Label uninstall ($quiet) exited $code"
     $gone = Wait-Until { -not (Test-Path -LiteralPath $Root) } 120
     Expect $gone "$Label uninstall removed $Root"
@@ -275,26 +294,43 @@ function Check-Launch([string] $Root) {
             Note 'WARN  the app started no lever-cli serve --service in 120 s'
         }
         Start-Sleep -Seconds 5
+        # The window's own pixels (PrintWindow with PW_RENDERFULLCONTENT), even under another window:
+        # a fresh runner can show Windows' first-run privacy screen on top of everything.
         try {
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $bounds = [Windows.Forms.SystemInformation]::VirtualScreen
-            $bitmap = [Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+            $app.Refresh()
+            if ($app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'no window' }
+            Add-Type -AssemblyName System.Drawing
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LeverWindowShot {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+}
+'@
+            $rect = [LeverWindowShot+Rect]::new()
+            $null = [LeverWindowShot]::GetWindowRect($app.MainWindowHandle, [ref] $rect)
+            $bitmap = [Drawing.Bitmap]::new($rect.Right - $rect.Left, $rect.Bottom - $rect.Top)
             $graphics = [Drawing.Graphics]::FromImage($bitmap)
-            $graphics.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $bitmap.Size)
+            $dc = $graphics.GetHdc()
+            $printed = [LeverWindowShot]::PrintWindow($app.MainWindowHandle, $dc, 2)
+            $graphics.ReleaseHdc($dc)
             $bitmap.Save((Join-Path $Diag 'app.png'), [Drawing.Imaging.ImageFormat]::Png)
             $graphics.Dispose(); $bitmap.Dispose()
+            Note "      app.png: the window, $($rect.Right - $rect.Left)x$($rect.Bottom - $rect.Top)$(if (-not $printed) { ' (PrintWindow failed)' })"
         } catch {
             Note "      no screenshot: $($_.Exception.Message)"
         }
     } finally {
-        foreach ($server in $servers) {
-            $stop = Start-Process -FilePath $server.ExecutablePath -ArgumentList 'service', 'stop' -PassThru -NoNewWindow `
-                -RedirectStandardOutput (Join-Path $Diag 'service-stop.log') -RedirectStandardError (Join-Path $Diag 'service-stop-stderr.log')
-            if (-not $stop.WaitForExit(60000)) { $stop.Kill() }
-        }
+        # The app first, so it does not start its server again, then the server, which outlives
+        # the app by design, then anything else still running from the scratch root.
         if ($app -and -not $app.HasExited) {
             $null = $app.CloseMainWindow()
             if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+        }
+        foreach ($server in @($servers | Select-Object -First 1)) {
+            $null = Invoke-Program $server.ExecutablePath @('service', 'stop') 60 (Join-Path $Diag 'service-stop.log')
         }
         foreach ($left in Get-ProcessesUnder $dirs) { Stop-Process -Id $left.ProcessId -Force -ErrorAction SilentlyContinue }
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
