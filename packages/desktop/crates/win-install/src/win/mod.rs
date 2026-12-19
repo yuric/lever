@@ -323,6 +323,8 @@ fn live_registered_exe(id: &str) -> Option<PathBuf> {
         .filter(|exe| exe.is_file())
 }
 
+const LOOK_FOR_OPENCODE: bool = false;
+
 fn write_opencode_fallback() -> Option<(PathBuf, bool)> {
     let path = format!(r"Software\Classes\{OPENCODE_SCHEME}");
     if let Some(exe) = live_registered_exe(STABLE_ID) {
@@ -417,7 +419,12 @@ fn hand_back_opencode() -> Option<String> {
     })
 }
 
+/// OpenCode Desktop's executable. Lever never registers its scheme to, or adopts, another product's
+/// install, so there is none.
 fn opencode_desktop() -> Option<PathBuf> {
+    if !LOOK_FOR_OPENCODE {
+        return None;
+    }
     let uninstall = CURRENT_USER.open(ru::UNINSTALL_KEY).ok()?;
     let rank = |exe: &Path| {
         let name = exe.file_name()?.to_str()?;

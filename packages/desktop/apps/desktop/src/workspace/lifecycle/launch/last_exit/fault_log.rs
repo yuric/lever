@@ -310,9 +310,9 @@ pub(super) fn write_panic(info: &std::panic::PanicHookInfo<'_>, on_main: bool) {
         ("other", None)
     };
     let mut out = FixedBuf::new();
-    // Keep the leading `opencode-rune <ver>: ` prefix intact for downstream parsers, and avoid
+    // Keep the leading `lever <ver>: ` prefix intact for downstream parsers, and avoid
     // keys scrubbed by `Export Logs` (`pid=`, `user=`, `host=`, `token=`).
-    out.push_str("opencode-rune ");
+    out.push_str("lever ");
     out.push_str(crate::updater::build_version());
     out.push_str(": panic");
     let mut iso = [0u8; 20];

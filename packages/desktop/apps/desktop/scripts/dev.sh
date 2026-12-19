@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command dev build and install of "OpenCode Dev.app" into ~/Applications.
+# One-command dev build and install of "Lever Dev.app" into ~/Applications.
 #   apps/desktop/scripts/dev.sh              build (dev-fast profile), install, relaunch with --live
 #   apps/desktop/scripts/dev.sh --release    same with the release profile
 # Skips the relaunch when the binary is unchanged.
@@ -7,10 +7,10 @@ set -uo pipefail
 export PATH="$HOME/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-APP_NAME=${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}
+APP_NAME=${OPENCODE_RUNE_APP_NAME:-Lever Dev}
 APP="$HOME/Applications/$APP_NAME.app"
 INSTALLED="$APP/Contents/MacOS/opencode-desktop"
-STAMP="$HOME/.cache/opencode-rune-build-sha"
+STAMP="$HOME/.cache/lever-build-sha"
 PROFILE=dev-fast; CARGO_FLAGS=(--profile dev-fast)
 for a in "$@"; do
   case "$a" in

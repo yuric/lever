@@ -1,6 +1,6 @@
-//! macOS `Install CLI…` app-menu action: links `/usr/local/bin/opencode` (with native macOS
-//! privilege escalation via `osascript` when needed, falling back to `~/.opencode/bin/opencode`
-//! if admin elevation is unavailable) to the app bundle's `Contents/Resources/opencode-cli`.
+//! macOS `Install CLI…` app-menu action: links `/usr/local/bin/lever` (with native macOS
+//! privilege escalation via `osascript` when needed, falling back to `~/.lever/bin/lever`
+//! if admin elevation is unavailable) to the app bundle's `Contents/Resources/lever-cli`.
 
 #[cfg(not(target_os = "macos"))]
 mod stub {
@@ -38,7 +38,7 @@ mod macos {
     use crate::App;
     use crate::status_toast;
 
-    const SYSTEM_TARGET: &str = "/usr/local/bin/opencode";
+    const SYSTEM_TARGET: &str = "/usr/local/bin/lever";
 
     /// Per-window CLI installer state slot.
     pub(crate) static INSTALL_CLI: Slot<InstallCli> = Slot::new();
@@ -77,7 +77,7 @@ mod macos {
     }
 
     impl App {
-        /// Installs the bundled `opencode-cli` binary onto `PATH` off the UI thread and reports
+        /// Installs the bundled `lever-cli` binary onto `PATH` off the UI thread and reports
         /// completion or errors via status toasts.
         pub(crate) fn install_cli(&mut self) {
             let attempt = {
@@ -156,15 +156,15 @@ mod macos {
         }
         let Some(source) = find_bundled_cli() else {
             return InstallResult::Failed(
-                "Bundled opencode-cli was not found in this build. Install from a packaged macOS app bundle."
+                "Bundled lever-cli was not found in this build. Install from a packaged macOS app bundle."
                     .into(),
             );
         };
         let Some(source_str) = source.to_str() else {
-            return InstallResult::Failed("Bundled opencode-cli path is not valid UTF-8.".into());
+            return InstallResult::Failed("Bundled lever-cli path is not valid UTF-8.".into());
         };
         if source_str.contains(['\0', '\r', '\n']) {
-            return InstallResult::Failed("Bundled opencode-cli path contains invalid characters.".into());
+            return InstallResult::Failed("Bundled lever-cli path contains invalid characters.".into());
         }
         let target = Path::new(SYSTEM_TARGET);
         if std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_dir()) {
@@ -192,7 +192,7 @@ mod macos {
     fn find_bundled_cli() -> Option<PathBuf> {
         let exe = std::env::current_exe().ok()?;
         let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
-        let candidate = exe.parent()?.parent()?.join("Resources").join("opencode-cli");
+        let candidate = exe.parent()?.parent()?.join("Resources").join("lever-cli");
         let meta = std::fs::metadata(&candidate).ok()?;
         if !meta.is_file() || (meta.permissions().mode() & 0o111 == 0) {
             return None;
@@ -211,7 +211,7 @@ mod macos {
                 format!("{} is a directory", target.display()),
             ));
         }
-        let tmp = dir.join(format!(".opencode-install-{}.tmp", std::process::id()));
+        let tmp = dir.join(format!(".lever-install-{}.tmp", std::process::id()));
         drop(std::fs::remove_file(&tmp));
         symlink(source, &tmp)?;
         if let Err(err) = std::fs::rename(&tmp, target) {
@@ -237,7 +237,7 @@ mod macos {
   set src to quoted form of (item 1 of argv)
   set dst to quoted form of (item 2 of argv)
   set dir to quoted form of (item 3 of argv)
-  do shell script "src=" & src & "; dest=" & dst & "; dest_dir=" & dir & "; mkdir -p -- \"$dest_dir\" && [ ! -d \"$dest\" ] && tmp_dir=\"$(mktemp -d \"${dest_dir}/.opencode-cli.XXXXXX\")\" && trap 'rm -rf -- \"$tmp_dir\"' EXIT && chmod -- 700 \"$tmp_dir\" && ln -s -- \"$src\" \"$tmp_dir/opencode\" && mv -f -- \"$tmp_dir/opencode\" \"$dest\"" with administrator privileges
+  do shell script "src=" & src & "; dest=" & dst & "; dest_dir=" & dir & "; mkdir -p -- \"$dest_dir\" && [ ! -d \"$dest\" ] && tmp_dir=\"$(mktemp -d \"${dest_dir}/.lever-cli.XXXXXX\")\" && trap 'rm -rf -- \"$tmp_dir\"' EXIT && chmod -- 700 \"$tmp_dir\" && ln -s -- \"$src\" \"$tmp_dir/lever\" && mv -f -- \"$tmp_dir/lever\" \"$dest\"" with administrator privileges
 end run"#;
         let out = Command::new("/usr/bin/osascript")
             .args(["-e", SCRIPT, "--", source, target_str, dir_str])
@@ -265,7 +265,7 @@ end run"#;
         let home = rune::dirs::home_from(|k| std::env::var_os(k)).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::NotFound, "Home directory unavailable")
         })?;
-        let target = home.join(".opencode").join("bin").join("opencode");
+        let target = home.join(".lever").join("bin").join("lever");
         install_symlink_direct(source, &target)?;
         Ok(target)
     }

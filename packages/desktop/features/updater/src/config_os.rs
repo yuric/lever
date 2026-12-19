@@ -196,10 +196,10 @@ pub(crate) fn macos_supervisor_options() -> rune_update::macos::SupervisorOption
 #[cfg(target_os = "linux")]
 pub(crate) fn linux_package_name() -> &'static str {
     match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-        Some("stable") => "opencode",
-        Some("dev") => "opencode-dev",
-        Some("beta") => "opencode-rune",
-        _ => "opencode-dev-local",
+        Some("stable") => "lever",
+        Some("dev") => "lever-dev",
+        Some("beta") => "lever-beta",
+        _ => "lever-dev-local",
     }
 }
 
@@ -211,10 +211,10 @@ pub(crate) fn linux_wm_class() -> &'static str {
         return id;
     }
     match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-        Some("stable") => "ai.opencode.desktop",
-        Some("dev") => "ai.opencode.desktop.dev",
-        Some("beta") => "opencode-rune",
-        _ => "ai.opencode.desktop.local",
+        Some("stable") => "com.ycstudios.lever",
+        Some("dev") => "com.ycstudios.lever.dev",
+        Some("beta") => "com.ycstudios.lever.beta",
+        _ => "com.ycstudios.lever.local",
     }
 }
 
@@ -226,9 +226,9 @@ fn linux_url_scheme() -> String {
         return raw.to_ascii_lowercase();
     }
     match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-        Some("stable" | "dev") => "opencode".to_owned(),
-        Some("beta") => "opencode-rune-beta".to_owned(),
-        _ => "opencode-local".to_owned(),
+        Some("stable" | "dev") => "lever".to_owned(),
+        Some("beta") => "lever-beta".to_owned(),
+        _ => "lever-local".to_owned(),
     }
 }
 
@@ -241,21 +241,21 @@ pub(crate) fn build_linux_config(
         .with_package_name(pkg)
         .with_wm_class(linux_wm_class())
         .with_url_scheme(linux_url_scheme())
-        .with_stage_root_prefix("opencode-rune")
-        .with_version_banner_prefix("opencode-rune")
-        .with_managed_desktop_marker("X-OpenCode-Managed=true")
+        .with_stage_root_prefix("lever")
+        .with_version_banner_prefix("lever")
+        .with_managed_desktop_marker("X-Lever-Managed=true")
         .with_legacy_stage_warm_env("OPENCODE_STAGE_WARM")
         .with_appimage_inner_bin(Some(pkg.to_owned()))
         .with_user_data_sentinel("storage")
         .with_user_data_sentinel("opencode.sqlite")
         .with_user_data_sentinel("opencode.db")
         .with_forbidden_data_dirs(vec![
-            ".opencode".to_owned(),
-            "opencode".to_owned(),
-            "rune-opencode".to_owned(),
-            "rune-opencode.stable".to_owned(),
-            "rune-opencode.beta".to_owned(),
-            "rune-opencode.debug".to_owned(),
+            ".lever".to_owned(),
+            "lever".to_owned(),
+            "rune-lever".to_owned(),
+            "rune-lever.stable".to_owned(),
+            "rune-lever.beta".to_owned(),
+            "rune-lever.debug".to_owned(),
         ])
         .with_allow_local_channel(debug_feed().is_some())
         .with_legacy_xdg_data_app_dir(format!("{pkg}-app"))

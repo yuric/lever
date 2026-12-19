@@ -150,12 +150,12 @@ fn inspect_last_fault(
     Some(LastFaultInfo { modified_at, bytes, version })
 }
 
-/// Parses the validated build version from a `last-fault.txt` header line (`opencode-rune <ver>:`).
+/// Parses the validated build version from a `last-fault.txt` header line (`lever <ver>:`).
 fn read_last_fault_version(file: File) -> Option<String> {
     let mut buf = Vec::new();
     file.take(LAST_FAULT_PROBE_BYTES).read_to_end(&mut buf).ok()?;
     let line_end = buf.iter().position(|&b| b == b'\n' || b == b'\r').unwrap_or(buf.len());
-    let rest = buf[..line_end].strip_prefix(b"opencode-rune ")?;
+    let rest = buf[..line_end].strip_prefix(b"lever ")?;
     let colon = rest.iter().position(|&b| b == b':')?;
     let before_colon = &rest[..colon];
     let token_end =

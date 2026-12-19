@@ -1,4 +1,4 @@
-//! OpenCode (Rune)'s per-channel Windows install identity and mapping to
+//! Lever's per-channel Windows install identity and mapping to
 //! `rune_update::win_install::ProductSpec`.
 
 #![forbid(unsafe_code)]
@@ -12,18 +12,18 @@ pub const EXE: &str = "opencode-desktop.exe";
 /// The app's packaged library beside [`EXE`] (`apps/desktop-thin` + `apps/desktop-library`).
 pub const DLL: &str = "opencode-desktop.dll";
 /// Display publisher name shown in Apps & features and PE `CompanyName`.
-pub const PUBLISHER: &str = "OpenCode";
-pub const HOMEPAGE: &str = "https://opencode.ai";
-/// The official scheme and channel app IDs from `packages/desktop/electron-builder.config.ts`.
-pub const OPENCODE_SCHEME: &str = "opencode";
-pub const STABLE_ID: &str = "ai.opencode.desktop";
-pub const DEV_ID: &str = "ai.opencode.desktop.dev";
-pub const LOCAL_ID: &str = "ai.opencode.desktop.local";
+pub const PUBLISHER: &str = "Lever";
+pub const HOMEPAGE: &str = "https://github.com/yuric/lever";
+/// Lever's URL scheme and channel app IDs (bundle ids `com.ycstudios.lever*`).
+pub const OPENCODE_SCHEME: &str = "lever";
+pub const STABLE_ID: &str = "com.ycstudios.lever";
+pub const DEV_ID: &str = "com.ycstudios.lever.dev";
+pub const LOCAL_ID: &str = "com.ycstudios.lever.local";
 /// Internal single-instance lock namespace shared across upgrades.
-pub(crate) const FAMILY: &str = "anomaly.opencode-rune";
+pub(crate) const FAMILY: &str = "com.ycstudios.lever";
 /// Pre-consolidation Windows Rune dev uninstall/registration ID, retained for migration.
 #[cfg(feature = "runtime")]
-pub(crate) const LEGACY_RUNE_ID: &str = "anomaly.opencode-rune";
+pub(crate) const LEGACY_RUNE_ID: &str = "com.ycstudios.lever.legacy";
 
 /// The release channel `channel` names when it is an app of its own beside dev's: `stable` or
 /// `beta` (`electron-builder.config.ts`).
@@ -38,16 +38,16 @@ pub fn side_by_side(channel: Option<&str>) -> Option<&'static str> {
 /// The name a build of `channel` shows when its title isn't set.
 pub fn default_name(channel: Option<&str>) -> &'static str {
     match side_by_side(channel) {
-        Some("stable") => "OpenCode",
-        Some(_) => "OpenCode (Rune) Beta",
-        None => "OpenCode Dev",
+        Some("stable") => "Lever",
+        Some(_) => "Lever Beta",
+        None => "Lever Dev",
     }
 }
 
 fn default_id(channel: Option<&str>) -> &'static str {
     match channel {
         Some("stable") => STABLE_ID,
-        Some("beta") => "anomaly.opencode-rune.beta",
+        Some("beta") => "com.ycstudios.lever.beta",
         Some("dev") => DEV_ID,
         _ => LOCAL_ID,
     }
@@ -57,7 +57,7 @@ fn default_linux_id(channel: Option<&str>) -> &'static str {
     match channel {
         Some("stable") => STABLE_ID,
         Some("dev") => DEV_ID,
-        Some("beta") => "opencode-rune",
+        Some("beta") => "com.ycstudios.lever.beta",
         _ => LOCAL_ID,
     }
 }
@@ -65,8 +65,8 @@ fn default_linux_id(channel: Option<&str>) -> &'static str {
 fn default_scheme(channel: Option<&str>) -> &'static str {
     match channel {
         Some("stable" | "dev") => OPENCODE_SCHEME,
-        Some("beta") => "opencode-rune-beta",
-        _ => "opencode-local",
+        Some("beta") => "lever-beta",
+        _ => "lever-local",
     }
 }
 
@@ -193,20 +193,20 @@ impl Product {
                 STABLE_ID,
                 vec![
                     LEGACY_RUNE_ID.to_owned(),
-                    "anomaly.opencode-rune.beta".to_owned(),
-                    "anomaly.opencode-rune.stable".to_owned(),
+                    "com.ycstudios.lever.beta".to_owned(),
+                    "com.ycstudios.lever.stable".to_owned(),
                 ],
             )
             .with_scheme(&self.scheme)
             .with_companion_dll(DLL)
-            .with_app_artifact("opencode", "desktop")
+            .with_app_artifact("lever", "desktop")
             .with_channels(build_channel, feed_channel)
             .with_publisher(PUBLISHER)
             .with_homepage(HOMEPAGE)
             .with_accepted_artifacts(vec!["desktop-rune".to_owned(), "desktop".to_owned()])
             .with_allowed_existing_exes(vec![
-                "OpenCode.exe".to_owned(),
-                "OpenCode Dev.exe".to_owned(),
+                "Lever.exe".to_owned(),
+                "Lever Dev.exe".to_owned(),
             ])
             .with_protected_data_dirs(protected_data_dirs);
         if self.id == LOCAL_ID {

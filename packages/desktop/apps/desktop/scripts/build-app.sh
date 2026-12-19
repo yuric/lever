@@ -1,33 +1,33 @@
 #!/usr/bin/env bash
-# Builds OpenCode.app / OpenCode Dev.app into OUT, ad-hoc signed, for the desktop release and PR
-# workflows. opencode-rune-sign-macos.sh signs it with the Developer ID afterwards. Local dev
-# installs (ai.opencode.desktop.local) use apps/desktop/scripts/bundle.sh and are never touched here.
+# Builds Lever.app / Lever Dev.app into OUT, ad-hoc signed, for the desktop release and PR
+# workflows. the macOS signing script signs it with the Developer ID afterwards. Local dev
+# installs (com.ycstudios.lever.local) use apps/desktop/scripts/bundle.sh and are never touched here.
 #
 #   apps/desktop/scripts/build-app.sh OUT
 #
 # Environment:
 #   OPENCODE_RUNE_VERSION        (stamped into apps/desktop/Cargo.toml first)
 #   OPENCODE_RUNE_BUILD_CHANNEL  (compiled in; `opencode-desktop --version` prints both)
-#   OPENCODE_RUNE_APP_NAME       (default: "OpenCode" on stable, "OpenCode Dev" on dev/other)
-#   OPENCODE_RUNE_EXECUTABLE     (default: "OpenCode" on stable, "OpenCode Dev" on dev, "opencode-desktop" on other)
+#   OPENCODE_RUNE_APP_NAME       (default: "Lever" on stable, "Lever Dev" on dev/other, "Lever Beta" on beta)
+#   OPENCODE_RUNE_EXECUTABLE     (default: "Lever" on stable, "Lever Dev" on dev, "lever-desktop" on beta/other)
 #   OPENCODE_RUNE_SQUIRREL_BRIDGE (1 bundles the minimal Squirrel.framework ShipIt relaunch shim for
 #                                 Electron -> Rune cutover; default: 1 on stable/dev, 0 on beta/other)
 #   OPENCODE_RUNE_LEGACY_MACOS_TRAMPOLINE (1 bundles a signed Mach-O exec trampoline at
 #                                 Contents/MacOS/opencode-desktop when CFBundleExecutable differs so
 #                                 live dev Rune builds such as 0.0.0-dev-1450 can stage and apply
 #                                 in-place updates; default: 1 on dev, 0 on stable/beta/other)
-#   OPENCODE_RUNE_BUNDLE_ID      (default: "ai.opencode.desktop" on stable, "ai.opencode.desktop.dev" on dev,
-#                                 "ai.opencode.desktop.local" on other)
+#   OPENCODE_RUNE_BUNDLE_ID      (default: "com.ycstudios.lever" on stable, "com.ycstudios.lever.dev" on dev,
+#                                 "com.ycstudios.lever.beta" on beta, "com.ycstudios.lever.local" on other)
 #   OPENCODE_RUNE_ICON           (default: "$ROOT/apps/desktop/assets/icon-prod/icon.icns" on stable, plus its
 #                                 Liquid Glass icon.icon compiled to Assets.car when actool is there;
 #                                 "$ROOT/apps/desktop/assets/icon-dev/icon.icns" on dev/other)
-#   OPENCODE_RUNE_URL_SCHEME     (default: "opencode" on stable/dev; "opencode-local" on other)
+#   OPENCODE_RUNE_URL_SCHEME     (default: "lever" on stable/dev; "lever-beta" on beta; "lever-local" on other)
 #   OPENCODE_RUNE_TARGET         (optional Cargo target triple, e.g. x86_64-apple-darwin)
 #   OPENCODE_RUNE_PROFILE        (default: "release"; e.g. "release-thin" for faster dev CI; a pull request
 #                                 from a branch with "thin-build" in its name builds release-thin)
 #   OPENCODE_RUNE_SYMBOLS        (folder for opencode-desktop.dSYM.zip; default: $RUNNER_TEMP/macos, else OUT)
 #   OPENCODE_RUNE_KEEP_SYMBOLS   (1 ships the exe with its symbol names and writes no dSYM)
-#   OPENCODE_RUNE_BUNDLE_CLI     (0 skips bundling Contents/Resources/opencode-cli + opencode-cli.version from npm;
+#   OPENCODE_RUNE_BUNDLE_CLI     (0 skips bundling Contents/Resources/lever-cli + lever-cli.version from npm;
 #                                 default 1, matching official Desktop)
 #   OPENCODE_RUNE_LAYERS         (1 ships part of the app's code as a library in Contents/Frameworks beside a
 #                                 smaller exe (apps/desktop/layers/layers.txt), so the first launch of a new
@@ -57,43 +57,41 @@ OUT=${1:?usage: build-app.sh OUT}
 : "${OPENCODE_RUNE_VERSION:?Set OPENCODE_RUNE_VERSION}"
 : "${OPENCODE_RUNE_BUILD_CHANNEL:?Set OPENCODE_RUNE_BUILD_CHANNEL}"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-# Match official OpenCode channel identities, executables, and icons (packages/desktop/src/main/identity.ts).
-# Squirrel.Mac renames the installed bundle to <CFBundleExecutable>.app on update, so packaged stable/dev
-# channels keep Electron's CFBundleExecutable ("OpenCode" / "OpenCode Dev") and ship a minimal
-# Squirrel.framework ShipIt relaunch shim for the one-time Electron -> Rune cutover.
+# Lever channel identities. Bundle ids: com.ycstudios.lever (stable), .dev, .beta, .local.
+# The Cargo binary keeps its crate name (opencode-desktop); the bundle's CFBundleExecutable is Lever's.
 case "$OPENCODE_RUNE_BUILD_CHANNEL" in
   stable)
-    PRODUCT_NAME=OpenCode
-    DEFAULT_EXE_NAME=OpenCode
-    DEFAULT_BUNDLE_ID=ai.opencode.desktop
-    DEFAULT_URL_SCHEME=opencode
+    PRODUCT_NAME=Lever
+    DEFAULT_EXE_NAME=Lever
+    DEFAULT_BUNDLE_ID=com.ycstudios.lever
+    DEFAULT_URL_SCHEME=lever
     ICON_DIR=$ROOT/apps/desktop/assets/icon-prod
-    DEFAULT_SQUIRREL_BRIDGE=1
+    DEFAULT_SQUIRREL_BRIDGE=0
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
     ;;
   dev)
-    PRODUCT_NAME="OpenCode Dev"
-    DEFAULT_EXE_NAME="OpenCode Dev"
-    DEFAULT_BUNDLE_ID=ai.opencode.desktop.dev
-    DEFAULT_URL_SCHEME=opencode
+    PRODUCT_NAME="Lever Dev"
+    DEFAULT_EXE_NAME="Lever Dev"
+    DEFAULT_BUNDLE_ID=com.ycstudios.lever.dev
+    DEFAULT_URL_SCHEME=lever
     ICON_DIR=$ROOT/apps/desktop/assets/icon-dev
-    DEFAULT_SQUIRREL_BRIDGE=1
-    DEFAULT_LEGACY_MACOS_TRAMPOLINE=1
+    DEFAULT_SQUIRREL_BRIDGE=0
+    DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
     ;;
   beta)
-    PRODUCT_NAME="OpenCode (Rune) Beta"
-    DEFAULT_EXE_NAME=opencode-desktop
-    DEFAULT_BUNDLE_ID=anomaly.opencode-rune.beta
-    DEFAULT_URL_SCHEME=opencode-rune-beta
+    PRODUCT_NAME="Lever Beta"
+    DEFAULT_EXE_NAME=lever-desktop
+    DEFAULT_BUNDLE_ID=com.ycstudios.lever.beta
+    DEFAULT_URL_SCHEME=lever-beta
     ICON_DIR=$ROOT/apps/desktop/assets
     DEFAULT_SQUIRREL_BRIDGE=0
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
     ;;
   *)
-    PRODUCT_NAME="OpenCode Dev"
-    DEFAULT_EXE_NAME=opencode-desktop
-    DEFAULT_BUNDLE_ID=ai.opencode.desktop.local
-    DEFAULT_URL_SCHEME=opencode-local
+    PRODUCT_NAME="Lever Dev"
+    DEFAULT_EXE_NAME=lever-desktop
+    DEFAULT_BUNDLE_ID=com.ycstudios.lever.local
+    DEFAULT_URL_SCHEME=lever-local
     ICON_DIR=$ROOT/apps/desktop/assets/icon-dev
     DEFAULT_SQUIRREL_BRIDGE=0
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
@@ -505,7 +503,7 @@ if [ -n "$expected_arch" ] && command -v lipo >/dev/null 2>&1; then
 fi
 
 if [ "$cross" = "0" ]; then
-  EXPECTED_VER="opencode-rune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)"
+  EXPECTED_VER="lever $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)"
   if [ "$pgo_mode" = train ]; then
     smoke_raw=$(mktemp -d "${TMPDIR:-/tmp}/pgo-version.XXXXXX")
     ACTUAL_VER=$(LLVM_PROFILE_FILE="$smoke_raw/version-%m-%p.profraw" "$BIN" --version)
@@ -729,7 +727,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>$ESC_PRODUCT uses the microphone when you dictate prompts or join voice sessions.</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-  <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) OpenCode</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) Lever</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>NSDesktopFolderUsageDescription</key><string>$ESC_PRODUCT uses files on your Desktop for projects you open and commands you run there.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>$ESC_PRODUCT uses files in your Documents folder for projects you open and commands you run there.</string>
@@ -750,7 +748,7 @@ if [ "$LAYERS" = 1 ] && [ "$cross" = "0" ]; then
   else
     pkg_ver=$("$APP_EXE" --version)
   fi
-  [ "$pkg_ver" = "opencode-rune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)" ] || {
+  [ "$pkg_ver" = "lever $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)" ] || {
     echo "the packaged $EXE_NAME does not run with its libraries in Contents/Frameworks" >&2
     exit 1
   }

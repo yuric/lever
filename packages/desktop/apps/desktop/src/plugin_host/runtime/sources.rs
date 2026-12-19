@@ -299,7 +299,7 @@ pub fn scan_roots() -> Vec<(Tier, PathBuf)> {
         } else {
             let home = (env.home_dir)();
             if !home.is_empty() {
-                push(Tier::User, PathBuf::from(home).join(".config").join("opencode").join("plugins"));
+                push(Tier::User, PathBuf::from(home).join(".config").join("lever").join("plugins"));
             }
         }
         tiers

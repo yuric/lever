@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks a signed OpenCode.app / OpenCode Dev.app: its Info.plist, --version output, Developer ID
+# Checks a signed Lever.app / Lever Dev.app: its Info.plist, --version output, Developer ID
 # signature, URL scheme, local-network usage text, stable's icon assets, signing team, hardened
 # runtime, and entitlements.
 #   apps/desktop/scripts/validate-app.sh "<App.app>" <version> <channel>
@@ -11,34 +11,34 @@ version=$2
 channel=$3
 case "$channel" in
   stable)
-    default_name=OpenCode
-    default_exe=OpenCode
-    default_id=ai.opencode.desktop
-    default_scheme=opencode
-    default_squirrel=1
+    default_name=Lever
+    default_exe=Lever
+    default_id=com.ycstudios.lever
+    default_scheme=lever
+    default_squirrel=0
     default_legacy_trampoline=0
     ;;
   dev)
-    default_name="OpenCode Dev"
-    default_exe="OpenCode Dev"
-    default_id=ai.opencode.desktop.dev
-    default_scheme=opencode
-    default_squirrel=1
-    default_legacy_trampoline=1
+    default_name="Lever Dev"
+    default_exe="Lever Dev"
+    default_id=com.ycstudios.lever.dev
+    default_scheme=lever
+    default_squirrel=0
+    default_legacy_trampoline=0
     ;;
   beta)
-    default_name="OpenCode (Rune) Beta"
-    default_exe=opencode-desktop
-    default_id=anomaly.opencode-rune.beta
-    default_scheme=opencode-rune-beta
+    default_name="Lever Beta"
+    default_exe=lever-desktop
+    default_id=com.ycstudios.lever.beta
+    default_scheme=lever-beta
     default_squirrel=0
     default_legacy_trampoline=0
     ;;
   *)
-    default_name="OpenCode Dev"
-    default_exe=opencode-desktop
-    default_id=ai.opencode.desktop.local
-    default_scheme=opencode-local
+    default_name="Lever Dev"
+    default_exe=lever-desktop
+    default_id=com.ycstudios.lever.local
+    default_scheme=lever-local
     default_squirrel=0
     default_legacy_trampoline=0
     ;;
@@ -78,7 +78,7 @@ fi
 exe="$bundle/Contents/MacOS/$expected_exe"
 [ -x "$exe" ] || fail "packaged executable is missing"
 [ "$(lipo -archs "$exe")" = "$(uname -m)" ] || fail "packaged executable does not match the native verify runner"
-[ "$("$exe" --version)" = "opencode-rune $version ($channel)" ] || fail "$expected_exe --version is not $version ($channel)"
+[ "$("$exe" --version)" = "lever $version ($channel)" ] || fail "$expected_exe --version is not $version ($channel)"
 
 codesign --verify --deep --strict --verbose=2 "$bundle"
 # Every library of the bundle: the hardened runtime loads one only with the app's own team's signature.
@@ -126,15 +126,15 @@ if [ "$expect_legacy_trampoline" = 1 ] && [ "$expected_exe" != opencode-desktop 
   printf '%s\n' "$legacy_sig" | grep -Fq "TeamIdentifier=$team_id" || fail "legacy opencode-desktop trampoline is not signed by the app's team"
   printf '%s\n' "$legacy_sig" | grep -Fq 'Authority=Developer ID Application:' || fail "legacy opencode-desktop trampoline is not signed for Developer ID distribution"
   printf '%s\n' "$legacy_sig" | grep -Eq 'flags=.*runtime' || fail "legacy opencode-desktop trampoline is not signed with the hardened runtime"
-  [ "$("$legacy_exe" --version)" = "opencode-rune $version ($channel)" ] || fail "legacy opencode-desktop trampoline --version did not forward to $expected_exe"
+  [ "$("$legacy_exe" --version)" = "lever $version ($channel)" ] || fail "legacy opencode-desktop trampoline --version did not forward to $expected_exe"
 fi
-# Bundled opencode-cli, when this build ships one: arch matches and signed by the app's team.
-cli="$bundle/Contents/Resources/opencode-cli"
+# Bundled lever-cli, when this build ships one: arch matches and signed by the app's team.
+cli="$bundle/Contents/Resources/lever-cli"
 if [ -e "$cli" ]; then
-  [ -x "$cli" ] || fail "bundled opencode-cli is not executable"
-  [ "$(lipo -archs "$cli")" = "$(uname -m)" ] || fail "bundled opencode-cli does not match the native verify runner"
-  codesign -d --verbose=4 "$cli" 2>&1 | grep -Fq "TeamIdentifier=$team_id" || fail "bundled opencode-cli is not signed by the app's team"
-  [ -s "$bundle/Contents/Resources/opencode-cli.version" ] || fail "bundled opencode-cli.version is missing or empty"
+  [ -x "$cli" ] || fail "bundled lever-cli is not executable"
+  [ "$(lipo -archs "$cli")" = "$(uname -m)" ] || fail "bundled lever-cli does not match the native verify runner"
+  codesign -d --verbose=4 "$cli" 2>&1 | grep -Fq "TeamIdentifier=$team_id" || fail "bundled lever-cli is not signed by the app's team"
+  [ -s "$bundle/Contents/Resources/lever-cli.version" ] || fail "bundled lever-cli.version is missing or empty"
 fi
 signature=$(codesign -d --verbose=4 "$bundle" 2>&1)
 printf '%s\n' "$signature" | grep -Fq "Identifier=$expected_id" || fail "code signature has the wrong identifier"

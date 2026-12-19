@@ -2,26 +2,26 @@
 //!
 //! | What | macOS | Windows |
 //! | --- | --- | --- |
-//! | The app's database (`opencode.sqlite`: settings, windows, tabs, drafts, prompt history) | `~/Library/Application Support/rune-opencode` | `%APPDATA%\rune-opencode` |
-//! | Caches (Office fonts, updates) | `~/Library/Caches/rune-opencode` | `%LOCALAPPDATA%\rune-opencode\Cache` |
-//! | Motion log, historical `perf/` logs | `~/Library/Logs/opencode-rune` (`opencode-rune.stable`, `.beta`, `.pr-<N>`, `.debug` on those channels) | `%LOCALAPPDATA%\rune-opencode\Logs` |
-//! | Update downloads and records | `~/Library/Caches/<team bundle id>/Updates` | `%LOCALAPPDATA%\rune-opencode\Cache\Updates` |
+//! | The app's database (`opencode.sqlite`: settings, windows, tabs, drafts, prompt history) | `~/Library/Application Support/rune-lever` | `%APPDATA%\rune-lever` |
+//! | Caches (Office fonts, updates) | `~/Library/Caches/rune-lever` | `%LOCALAPPDATA%\rune-lever\Cache` |
+//! | Motion log, historical `perf/` logs | `~/Library/Logs/lever` (`lever.stable`, `.beta`, `.pr-<N>`, `.debug` on those channels) | `%LOCALAPPDATA%\rune-lever\Logs` |
+//! | Update downloads and records | `~/Library/Caches/<team bundle id>/Updates` | `%LOCALAPPDATA%\rune-lever\Cache\Updates` |
 //! | Browser engine: installed versions, browser profiles (shared with every app with a browser pane) | `~/Library/Application Support/co.anomaly.opencode` | `%LOCALAPPDATA%\co.anomaly.opencode` |
 //!
 //! Linux follows XDG. The folder names differ from OpenCode Desktop's (`ai.opencode.desktop*`),
 //! so the two apps never share files. `RUNE_DIRS_ROOT=<root>` moves every folder this app writes
 //! under `<root>` for an isolated run.
 //!
-//! A debug build keeps its own folders, `rune-opencode.debug` in place of `rune-opencode`, unless
+//! A debug build keeps its own folders, `rune-lever.debug` in place of `rune-lever`, unless
 //! `RUNE_DIRS_ROOT` places them: a development or harness run never reads or writes the profile a
 //! release build keeps, as OpenCode Desktop's unpackaged runs keep `ai.opencode.desktop.dev`
 //! apart from the release's (`packages/desktop/src/main/constants.ts`, `APP_ID`). A pull
-//! request's build (`anomaly.opencode-rune.pr.<N>`) keeps `rune-opencode.pr-<N>`, as each of
+//! request's build (`com.ycstudios.lever.pr.<N>`) keeps `rune-lever.pr-<N>`, as each of
 //! OpenCode Desktop's channels has its own `userData`: installing, running or uninstalling one
-//! never touches another's profile (a `RUNE_DIRS_ROOT` run, apart already, keeps `rune-opencode`
-//! under its root). Stable and beta builds keep `rune-opencode.stable` and `rune-opencode.beta`
+//! never touches another's profile (a `RUNE_DIRS_ROOT` run, apart already, keeps `rune-lever`
+//! under its root). Stable and beta builds keep `rune-lever.stable` and `rune-lever.beta`
 //! (apps of their own beside dev's, as OpenCode Desktop's Dev, Beta and production apps are);
-//! dev keeps `rune-opencode`. The browser engine's folder stays shared.
+//! dev keeps `rune-lever`. The browser engine's folder stays shared.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -30,15 +30,15 @@ use rune::dirs::AppDirs;
 
 use crate::App;
 
-const APP_ID: &str = "rune-opencode";
-const DEBUG_APP_ID: &str = "rune-opencode.debug";
+const APP_ID: &str = "rune-lever";
+const DEBUG_APP_ID: &str = "rune-lever.debug";
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
     static DIRS: OnceLock<Option<AppDirs>> = OnceLock::new();
     DIRS.get_or_init(|| {
         let dirs = AppDirs::new(APP_ID)?;
-        // A `RUNE_DIRS_ROOT` run is apart already, and the harness seeds `rune-opencode` there.
+        // A `RUNE_DIRS_ROOT` run is apart already, and the harness seeds `rune-lever` there.
         if dirs.is_rooted() {
             return Some(dirs);
         }
@@ -47,8 +47,8 @@ pub(crate) fn app() -> Option<&'static AppDirs> {
     .as_ref()
 }
 
-/// A release build's folders' name: `rune-opencode`, or a pull request's build's own
-/// `rune-opencode.pr-<N>` (its bundle id, `anomaly.opencode-rune.pr.<N>`, is set at build time).
+/// A release build's folders' name: `rune-lever`, or a pull request's build's own
+/// `rune-lever.pr-<N>` (its bundle id, `com.ycstudios.lever.pr.<N>`, is set at build time).
 fn release_id() -> &'static str {
     static ID: OnceLock<String> = OnceLock::new();
     ID.get_or_init(pr_id)
@@ -57,12 +57,12 @@ fn release_id() -> &'static str {
 fn pr_id() -> String {
     let pr = option_env!("OPENCODE_RUNE_BUNDLE_ID").and_then(|id| {
         id.strip_prefix("ai.opencode.desktop.pr.")
-            .or_else(|| id.strip_prefix("anomaly.opencode-rune.pr."))
+            .or_else(|| id.strip_prefix("com.ycstudios.lever.pr."))
     });
     match pr {
         Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("{APP_ID}.pr-{n}"),
         // Stable and beta are apps of their own beside dev's (`win_install::side_by_side`), each
-        // with its own `userData` as OpenCode Desktop's channels have; dev keeps `rune-opencode`.
+        // with its own `userData` as OpenCode Desktop's channels have; dev keeps `rune-lever`.
         _ => match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
             Some(c @ ("stable" | "beta")) => format!("{APP_ID}.{c}"),
             _ => APP_ID.to_owned(),
@@ -98,7 +98,7 @@ pub fn cache() -> Option<PathBuf> {
 pub fn logs() -> Option<PathBuf> {
     let app = app()?;
     #[cfg(target_os = "macos")]
-    let logs = app.sibling(&format!("opencode-rune{}", app.id().strip_prefix(APP_ID).unwrap_or_default())).logs().to_owned();
+    let logs = app.sibling(&format!("lever{}", app.id().strip_prefix(APP_ID).unwrap_or_default())).logs().to_owned();
     #[cfg(not(target_os = "macos"))]
     let logs = app.logs().to_owned();
     Some(logs)
@@ -118,7 +118,7 @@ pub fn updates() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     let cache = {
         let bundle = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-            Some("beta") => "anomaly.opencode-rune.beta",
+            Some("beta") => "com.ycstudios.lever.beta",
             _ => opencode_feature_updater::mac::TEAM_BUNDLE_ID,
         };
         app.sibling(bundle).cache().join("Updates")
@@ -128,25 +128,10 @@ pub fn updates() -> Option<PathBuf> {
     Some(cache)
 }
 
-/// OpenCode Desktop's Electron `userData` folders in deterministic channel priority order
-/// (`packages/desktop/src/main/identity.ts:12-31`):
-/// - `stable` release: strictly production (`ai.opencode.desktop`) — never cross-imports beta/dev.
-/// - `beta` release: strictly Beta (`ai.opencode.desktop.beta`).
-/// - `dev` / PR / debug / `RUNE_DIRS_ROOT`: Dev first (`ai.opencode.desktop.dev`), falling back
-///   to production (`ai.opencode.desktop`) only when Dev is confirmed absent (also matches
-///   `perf/launch.bench.ts`, which places its fixture under `config/ai.opencode.desktop`).
+/// OpenCode Desktop's Electron `userData` folders the app used to import settings from. Lever
+/// is a separate product and never reads another app's profile, so there are none.
 pub fn official() -> Vec<PathBuf> {
-    let Some(app) = app() else { return Vec::new() };
-    let names: &[&str] = if app.is_rooted() || cfg!(debug_assertions) {
-        &["ai.opencode.desktop.dev", "ai.opencode.desktop"]
-    } else {
-        match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-            Some("stable") => &["ai.opencode.desktop"],
-            Some("beta") => &["ai.opencode.desktop.beta"],
-            _ => &["ai.opencode.desktop.dev", "ai.opencode.desktop"],
-        }
-    };
-    names.iter().map(|n| app.sibling(n).config().to_owned()).collect()
+    Vec::new()
 }
 
 /// The browser and office engines' folders (installed versions, profiles, sockets), shared

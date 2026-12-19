@@ -41,7 +41,7 @@ mod imp {
     use super::KEEP_AWAKE;
     use crate::{App, Source};
 
-    const REASON: &str = "OpenCode active sessions";
+    const REASON: &str = "Lever active sessions";
 
     /// Explicit lifecycle state machine for one window's system-only activity keep-awake lease.
     #[derive(Default)]

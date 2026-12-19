@@ -314,7 +314,7 @@ unsafe fn describe(record: *const c_void, first_chance: bool) {
     // SAFETY: the caller's contract: a valid `EXCEPTION_RECORD`.
     let record = unsafe { &*record.cast::<Record>() };
     let mut out = Out { buf: &mut text[..], len: 0 };
-    out.str("opencode-rune ");
+    out.str("lever ");
     out.str(crate::updater::build_version());
     out.str(": ");
     let mut iso = [0u8; 20];
