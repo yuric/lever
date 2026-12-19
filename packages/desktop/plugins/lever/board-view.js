@@ -406,7 +406,8 @@ function create(env, board) {
                 "Worktree",
                 card.worktree
                     ? [
-                          ui.text(card.worktree.path, { size: 11, lineHeight: 15, mono: true, wrap: true, selectable: true }),
+                          // The full path is one long unbreakable run; show its last two folders (Open folder has the rest).
+                          ui.text(`…/${card.worktree.path.split("/").filter(Boolean).slice(-2).join("/")}`, { size: 11, lineHeight: 15, mono: true, wrap: true }),
                           ui.text(`${card.worktree.branch} (from ${card.worktree.base})`, { size: 11, lineHeight: 15, mono: true, color: "text-weak", wrap: true, selectable: true }),
                       ]
                     : [ui.text("Created when the card starts.", T.weak)]

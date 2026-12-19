@@ -329,7 +329,8 @@ function create(env) {
         if (row.accountEmail) {
             facts.push(row.accountEmail);
         }
-        facts.push(row.verifiedAt ? `Verified ${kit.clock(I18n, row.verifiedAt)}` : "Never verified");
+        // verifiedAt is set on every check, passed or not; status says whether it passed.
+        facts.push(row.verifiedAt ? `${row.status === "active" ? "Verified" : "Last checked"} ${kit.clock(I18n, row.verifiedAt)}` : "Never verified");
         const canSecret = row.kind === "api_key" || row.provider === "anthropic";
         const actions = [
             ui.button({ key: `verify-${id}`, text: "Verify", size: "small", loading: s.busy[id] === "verify", disabled: busy && s.busy[id] !== "verify", onPress: () => verify(id) }),
