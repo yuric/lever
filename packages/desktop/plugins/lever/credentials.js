@@ -13,7 +13,7 @@ const addModule = require("./credentials-add");
 const catalogModule = require("./catalog");
 
 const { T } = kit;
-const PROVIDER_ORDER = ["anthropic", "openai", "google", "xai"];
+const PROVIDER_ORDER = ["anthropic", "openai", "google", "xai", "openrouter"];
 const POLL_SECONDS = 60;
 
 // The provider's mark: an initial on its own color.
@@ -22,6 +22,7 @@ const MARKS = Object.freeze({
     openai: Object.freeze({ letter: "O", fill: "avatar-green" }),
     google: Object.freeze({ letter: "G", fill: "avatar-blue" }),
     xai: Object.freeze({ letter: "X", fill: "avatar-purple" }),
+    openrouter: Object.freeze({ letter: "R", fill: "avatar-pink" }),
 });
 
 const LINE_COLOR = Object.freeze({ danger: "status-danger-strong", base: "text-weak", faint: "text-weaker" });

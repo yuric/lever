@@ -129,7 +129,7 @@ function create(env, host) {
         const token = s.choice.kind === "api_key";
         return frame([
             ui.text("Add credential", T.title),
-            ui.text("Step 2 of 2. Name it and sign in.", T.heading),
+            ui.text(token ? "Step 2 of 2. Name it and paste its key." : "Step 2 of 2. Name it and sign in.", T.heading),
             ui.text(`${s.choice.label} ${token ? "API token" : "login"}`, T.weak),
             kit.field(
                 token ? "Name for this token" : "Name for this login",
@@ -170,8 +170,12 @@ function create(env, host) {
         const info = catalog.connectorFor(s.choice.provider, s.choice.kind);
         const tool = info ? kit.connectorLabel(info.id) : s.choice.label;
         const c = s.check;
+        // OpenRouter has no CLI: Lever's own OpenCode agent runs it and is always installed, so that step is not a check.
+        const builtIn = s.choice.provider === "openrouter";
         let installed = "wait";
-        if (info) {
+        if (builtIn) {
+            installed = "ok";
+        } else if (info) {
             installed = info.installed ? "ok" : "fail";
         } else if (catalog.connectors.tag === "ready") {
             installed = "fail";
@@ -193,9 +197,9 @@ function create(env, host) {
         }
         const token = s.choice.kind === "api_key";
         const items = [
-            [installed, `${tool} is installed`, installed === "fail" ? (info ? `${tool} is not installed on this machine.` : "This server does not offer that tool.") : ""],
+            [installed, builtIn ? "Lever's OpenCode agent is built in" : `${tool} is installed`, installed === "fail" ? (info ? `${tool} is not installed on this machine.` : "This server does not offer that tool.") : ""],
             [signedIn, token ? "The token is accepted" : `You are signed in to ${tool}`, ""],
-            [answers, `${tool} answers a short test`, ""],
+            [answers, builtIn ? `${s.choice.label} reports the key's credit use` : `${tool} answers a short test`, ""],
         ];
         const rows = items.map(([item, text, detail], i) =>
             ui.row({ key: `chk-${i}`, w: "full", gap: 8, align: "center" }, [
@@ -209,7 +213,8 @@ function create(env, host) {
     }
 
     function checkView(s) {
-        const body = [ui.text("Add credential", T.title), ui.text("Step 2 of 2. Name it and sign in.", T.heading), ui.text(`${s.label} · ${s.choice.label}`, T.weak)];
+        const step = s.choice.kind === "api_key" ? "Step 2 of 2. Name it and paste its key." : "Step 2 of 2. Name it and sign in.";
+        const body = [ui.text("Add credential", T.title), ui.text(step, T.heading), ui.text(`${s.label} · ${s.choice.label}`, T.weak)];
         if (s.login) {
             body.push(host.loginBlock("add", s.id, s.login, s.check.tag === "running", verify));
         } else if (s.check.tag === "done" && !s.check.ok) {

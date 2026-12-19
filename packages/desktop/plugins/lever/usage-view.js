@@ -133,14 +133,23 @@ function limitPill(I18n, now, usage) {
 function statusLines(I18n, now, credential, usage, load) {
     const lines = [];
     const signedOut = isSignedOut(credential, usage);
+    const limited = limitedState(usage);
     if (credential.kind === "api_key") {
         if (signedOut) {
             lines.push({ text: "This key no longer works. Verify it, or set a new secret.", tone: "danger" });
+        } else if (usage && usage.state === "ok") {
+            // A key whose provider reports use (OpenRouter): the table and tiles above carry the figures.
+            lines.push({ text: limited ? "At its spend limit." : "Key accepted.", tone: limited ? "danger" : "base" });
+        } else if (usage && usage.state === "unavailable") {
+            lines.push({ text: `Unavailable.${usage.detail ? ` ${usage.detail}` : ""}`, tone: "base" });
+        } else {
+            lines.push({ text: "Usage is not reported for API keys.", tone: "faint" });
         }
-        lines.push({ text: "Usage is not reported for API keys.", tone: "faint" });
+        if (usage && usage.state === "ok" && now - usage.readAt > STALE_MS) {
+            lines.push({ text: `Last read ${ageText(I18n, now, usage.readAt)}.`, tone: "faint" });
+        }
         return lines;
     }
-    const limited = limitedState(usage);
     if (signedOut) {
         lines.push({ text: "Not signed in.", tone: "danger" });
     } else if (limited) {
