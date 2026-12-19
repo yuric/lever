@@ -67,19 +67,6 @@ The desktop calls `Server.RpcAsync("lever", method, input, { directory })` and l
   subscription runs Antigravity instead.
 - Agents run with their CLI's auto-approve flag inside the card's worktree, as Vibe Kanban does. The card shows it.
 
-## Google's terms for subscriptions
-
-Leverage's [provider-terms research](https://github.com/yuric/leverage/blob/main/docs/research/provider-terms/README.md)
-(a snapshot of 2026-11-18, read by AI agents, not checked line by line by a person, not legal advice) reports
-that Google's Antigravity FAQ says headless mode is meant for direct scripting and CI, and that wrapping the CLI
-inside "third-party coding agents or applications", or automating account rotation, is not supported under
-consumer plans. The FAQ and the Antigravity Additional Terms say reaching the service through third-party
-software breaks the terms, which can lead to suspension, and Google recommends an API key for third-party
-agents. The documents do not say whether an app the account holder runs on their own machine counts as
-third-party; that research does not decide it, and neither does Lever. Lever runs only the official `agy`,
-leaves the login inside agy's own folder and never reads it. Anyone who wants the route Google recommends can
-use a Google API key credential (Gemini CLI) instead.
-
 ## Acceptance
 
 - `bun test` in `packages/lever` passes; `tsc --noEmit` is clean.
