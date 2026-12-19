@@ -17,9 +17,10 @@
 #   OPENCODE_RUNE_PROFILE  Cargo profile for the app (default: release-thin; `release` is fat LTO)
 #   LEVER_SIGN_IDENTITY    a Developer ID Application identity (SHA-1 or name); `-`, the default, signs ad-hoc
 #   LEVER_SIGN_KEYCHAIN    the keychain that holds it
-#   APPLE_NOTARY_KEY, APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID
-#                          needed with a Developer ID: the app, the disk image and the CLI are then notarized,
-#                          and the app and the image stapled
+#   APPLE_NOTARY_KEY, APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID, or
+#   APPLE_NOTARY_APPLE_ID, APPLE_NOTARY_PASSWORD, APPLE_NOTARY_TEAM_ID
+#                          an API key or an Apple ID, needed with a Developer ID (see notarize-macos.sh): the app,
+#                          the disk image and the CLI are then notarized, and the app and the image stapled
 #
 # Writes to OUT:
 #   Lever.app                              Contents/Resources/lever-cli is the CLI
@@ -82,9 +83,7 @@ PROFILE=${OPENCODE_RUNE_PROFILE:-release-thin}
 export LEVER_SIGN_IDENTITY=${LEVER_SIGN_IDENTITY:--}
 NOTARIZE=0
 if [ "$PACKAGE" = 1 ] && [ "$LEVER_SIGN_IDENTITY" != - ]; then
-  for name in APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
-    [ -n "${!name:-}" ] || { echo "a Developer ID build is notarized, and $name is not set" >&2; exit 1; }
-  done
+  "$LEVER/notarize-macos.sh" --check || { echo "a Developer ID build is notarized, so it needs those" >&2; exit 1; }
   NOTARIZE=1
 fi
 
@@ -146,7 +145,8 @@ rm -f "$OUT/$DMG" "$OUT/$ZIP" "$OUT/$TARBALL"
 # resolver (workspace/servers/sidecar/cli.rs) reads, Resources/lever-cli and its version file, runs under it.
 # The binaries run without the notary key in their environment.
 "$LEVER/sign-macos.sh" app "$APP"
-clean=(env -u APPLE_NOTARY_KEY -u APPLE_NOTARY_KEY_ID -u APPLE_NOTARY_ISSUER_ID)
+clean=(env -u APPLE_NOTARY_KEY -u APPLE_NOTARY_KEY_ID -u APPLE_NOTARY_ISSUER_ID -u APPLE_NOTARY_APPLE_ID
+  -u APPLE_NOTARY_PASSWORD -u APPLE_NOTARY_TEAM_ID)
 [ -x "$APP/Contents/Resources/lever-cli" ] || { echo "no lever-cli in $APP/Contents/Resources" >&2; exit 1; }
 [ "$(cat "$APP/Contents/Resources/lever-cli.version")" = "$VERSION" ] || { echo "lever-cli.version is not $VERSION" >&2; exit 1; }
 bundled_reported=$("${clean[@]}" "$APP/Contents/Resources/lever-cli" --version)

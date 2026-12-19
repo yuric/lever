@@ -143,22 +143,38 @@ clear the quarantine flag once (`xattr -dr com.apple.quarantine /Applications/Le
 
 ### Turn on Developer ID signing and notarization
 
-A maintainer with an Apple Developer Program membership adds five repository secrets (Settings → Secrets and
-variables → Actions, or `gh secret set <NAME> --repo yuric/lever`). Nothing else changes: the next build signs and
-notarizes, and the release notes say so.
+A maintainer with an Apple Developer Program membership adds repository secrets (Settings → Secrets and variables
+→ Actions, or `gh secret set <NAME> --repo yuric/lever`): the certificate, and one way for `notarytool` to sign in,
+either an Apple ID with an app-specific password or an App Store Connect API key. Nothing else changes: the next
+build signs and notarizes, and the release notes say so. A build with only some of them, or with both ways, fails.
 
 | Secret | Holds | How to get it |
 |---|---|---|
-| `APPLE_DEVELOPER_ID_P12` | the Developer ID Application certificate and its private key, as a base64 `.p12` | Create a **Developer ID Application** certificate (developer.apple.com → Certificates), export it with its key from Keychain Access as `.p12`, then `base64 -i cert.p12 \| gh secret set APPLE_DEVELOPER_ID_P12` |
+| `APPLE_DEVELOPER_ID_P12` | the Developer ID Application certificate and its private key, as a base64 `.p12` | Create a **Developer ID Application** certificate (developer.apple.com → Certificates), then in Keychain Access → login → My Certificates, right-click it → Export → `.p12` |
 | `APPLE_DEVELOPER_ID_P12_PASSWORD` | the `.p12` password | the password chosen on export (leave the secret out if the `.p12` has none) |
-| `APPLE_NOTARY_KEY` | an App Store Connect API key, the `.p8` file's text | App Store Connect → Users and Access → Integrations → Team Keys, a key with the Developer role or higher; `gh secret set APPLE_NOTARY_KEY < AuthKey_<id>.p8` |
+| **Apple ID** | | |
+| `APPLE_NOTARY_APPLE_ID` | the Apple Account's email | |
+| `APPLE_NOTARY_PASSWORD` | an app-specific password for it | account.apple.com → Sign-In and Security → App-Specific Passwords |
+| `APPLE_NOTARY_TEAM_ID` | the team id | in parentheses in the certificate's name |
+| **or an API key** | | |
+| `APPLE_NOTARY_KEY` | an App Store Connect API key, the `.p8` file's text | App Store Connect → Users and Access → Integrations → Team Keys, a key with the Developer role or higher |
 | `APPLE_NOTARY_KEY_ID` | that key's id | shown beside the key |
 | `APPLE_NOTARY_ISSUER_ID` | that key's issuer id | shown above the keys |
 
-`script/lever/set-macos-secrets.sh <DeveloperID.p12> <AuthKey_KEYID.p8> <issuer-id>` adds all five from the files
-on your Mac. It asks for the `.p12` password and prints no secret. It first checks that the password opens the
-`.p12` in a throwaway keychain and that the `.p12` holds a Developer ID Application identity. It also checks that
-Apple accepts the key with `notarytool history`.
+`script/lever/set-macos-secrets.sh` sets them from the files on your Mac and prints no secret. It removes the
+other way's secrets:
+
+```bash
+script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 you@example.com                # Apple ID
+script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 AuthKey_KEYID.p8 <issuer-id>   # API key
+```
+
+It asks for the `.p12` password, and for the app-specific password with an Apple ID. It reads the team id from the
+certificate. Before it sets anything, it checks three things:
+
+- the password opens the `.p12`, in a throwaway keychain that it deletes again;
+- the `.p12` holds a Developer ID Application identity;
+- Apple accepts the Apple ID or the key, with `notarytool history`.
 
 With them, each macOS job:
 
@@ -169,16 +185,17 @@ With them, each macOS job:
    the `.p12` holds no valid Developer ID Application identity.
 2. Signs as above, with `--timestamp`, and checks that each signature names a Developer ID Application authority
    and carries a timestamp.
-3. Notarizes with `notarize-macos.sh`: `xcrun notarytool submit --key --key-id --issuer --wait`, with the key
-   written to a `0600` file in a `0700` folder that is deleted afterwards. On a rejection it prints Apple's log.
+3. Notarizes with `notarize-macos.sh`: `xcrun notarytool submit --wait`, with `--apple-id --password --team-id`
+   or with `--key --key-id --issuer`. A key is written to a `0600` file in a `0700` folder that is deleted
+   afterwards. On a rejection it prints Apple's log.
    The app is sent as a zip and stapled, then checked with `spctl -a -vv -t exec`. The CLI is sent as a zip; a bare
    binary can't hold a ticket, so Gatekeeper looks it up online. The disk image is signed, sent, stapled and
    checked with `spctl -a -vv -t open --context context:primary-signature`, and `check-dmg-macos.sh` checks the
    app copied out of it with `spctl` too.
 4. Deletes the keychain, whether signing passed or not.
 
-No secret value is printed. The P12 password and the keychain's own password reach `security` as arguments, the
-only way it takes them, on a single-use runner.
+No secret value is printed. The P12 password and the keychain's own password reach `security` as arguments, and
+an app-specific password reaches `notarytool` as one: the only way each takes them, on a single-use runner.
 
 What has not run yet: no Developer ID secret has been set, so the certificate import, Developer ID signatures with
 timestamps, notarization, stapling and the `spctl` checks have never run for Lever. The first build with the
