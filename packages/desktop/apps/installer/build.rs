@@ -34,10 +34,11 @@ fn main() {
     let title = env("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or_else(|| win_install::default_name(channel.as_deref()).into());
     let version = env("OPENCODE_RUNE_VERSION").or_else(|| env("CARGO_PKG_VERSION")).unwrap_or_default();
     let dir = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR").unwrap_or_default());
+    // Lever's icons: the stable channel's (icon-prod, the same mint mark as Lever.app) and dev's.
     let (icon, file_name) = if channel.as_deref() == Some("stable") {
-        ("../desktop/assets/icon-prod/icon.ico", "opencode-setup.exe")
+        ("../desktop/assets/icon-prod/icon.ico", "Lever-setup.exe")
     } else {
-        ("../desktop/assets/icon-dev/icon.ico", "opencode-dev-setup.exe")
+        ("../desktop/assets/icon-dev/icon.ico", "Lever-Dev-setup.exe")
     };
     let icon = dir.join(icon);
     let manifest = dir.join("setup.manifest");

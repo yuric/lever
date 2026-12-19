@@ -1,5 +1,5 @@
-//! OpenCode (Rune)'s per-user Windows install, shared by the setup (`apps/installer`) and the
-//! app (`--uninstall`, `--apply-update`), layered cleanly over `rune_update::win_install`.
+//! Lever's per-user Windows install, shared by the setup (`apps/installer`) and the app
+//! (`--uninstall`, `--apply-update`), layered cleanly over `rune_update::win_install`.
 
 #![deny(unsafe_code)]
 

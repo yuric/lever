@@ -7,10 +7,13 @@
 use rune_update::win_install::ProductSpec;
 use rune_update::win_install::folder_of;
 
-/// The app's executable in the install root.
-pub const EXE: &str = "opencode-desktop.exe";
-/// The app's packaged library beside [`EXE`] (`apps/desktop-thin` + `apps/desktop-library`).
-pub const DLL: &str = "opencode-desktop.dll";
+/// The app's executable in the install root: the thin exe `apps/installer/scripts/package.ps1`
+/// stages from `apps/desktop-thin` (Cargo still names it `opencode-desktop-thin.exe`). OpenCode's
+/// own builds are `opencode-desktop.exe` and `OpenCode.exe`, so no file of theirs has this name.
+pub const EXE: &str = "Lever.exe";
+/// The app's packaged library beside [`EXE`]: the thin exe loads its own path with `.dll` for
+/// `.exe` (`apps/desktop-thin`), and package.ps1 stages `apps/desktop-library` under this name.
+pub const DLL: &str = "Lever.dll";
 /// Display publisher name shown in Apps & features and PE `CompanyName`.
 pub const PUBLISHER: &str = "Lever";
 pub const HOMEPAGE: &str = "https://github.com/yuric/lever";
@@ -21,9 +24,24 @@ pub const DEV_ID: &str = "com.ycstudios.lever.dev";
 pub const LOCAL_ID: &str = "com.ycstudios.lever.local";
 /// Internal single-instance lock namespace shared across upgrades.
 pub(crate) const FAMILY: &str = "com.ycstudios.lever";
-/// Pre-consolidation Windows Rune dev uninstall/registration ID, retained for migration.
+/// A reserved id in Lever's own family (`com.ycstudios.lever.*`). Lever never shipped an install
+/// under it; upstream's id here was OpenCode's (`anomaly.opencode-rune`), which Lever never adopts.
 #[cfg(feature = "runtime")]
 pub(crate) const LEGACY_RUNE_ID: &str = "com.ycstudios.lever.legacy";
+/// Settings folders, under `%APPDATA%` and `%LOCALAPPDATA%`, that no install folder may overlap:
+/// Lever's (`rune-lever`, `.stable`, `.beta`, `.debug`) and OpenCode Desktop's.
+#[cfg(all(windows, feature = "runtime"))]
+const PROTECTED_DATA_FOLDERS: &[&str] = &[
+    "rune-lever",
+    "rune-lever.stable",
+    "rune-lever.beta",
+    "rune-lever.debug",
+    STABLE_ID,
+    DEV_ID,
+    "ai.opencode.desktop",
+    "ai.opencode.desktop.dev",
+    "ai.opencode.desktop.beta",
+];
 
 /// The release channel `channel` names when it is an app of its own beside dev's: `stable` or
 /// `beta` (`electron-builder.config.ts`).
@@ -100,9 +118,11 @@ impl Product {
         let linux_id = set(bundle_id)
             .unwrap_or_else(|| default_linux_id(channel))
             .to_owned();
-        // Electron production and dev install under their app IDs (packages/desktop/resources/windows/installer.nsh).
-        let folder = if id == STABLE_ID || id == DEV_ID {
-            id.clone()
+        // `%LOCALAPPDATA%\Programs\<name>`: `Lever` on stable, `Lever Dev` on dev, `Lever Dev Local`
+        // for a local build. OpenCode's installs keep their own folders (`ai.opencode.desktop`,
+        // `@opencodedesktop`, `OpenCode`), so the two never share one.
+        let folder = if id == LOCAL_ID {
+            folder_of(&format!("{name} Local"))
         } else {
             folder_of(name)
         };
@@ -158,7 +178,7 @@ impl Product {
         self.folder.clone()
     }
 
-    /// Converts this OpenCode channel identity into a generic `rune_update::win_install::ProductSpec`.
+    /// Converts this Lever channel identity into a generic `rune_update::win_install::ProductSpec`.
     #[cfg(feature = "runtime")]
     pub fn to_spec(&self) -> ProductSpec {
         let build_channel = option_env!("OPENCODE_RUNE_BUILD_CHANNEL")
@@ -169,22 +189,25 @@ impl Product {
         } else {
             "dev"
         };
+        // No `--dir` may put the app inside, or around, Lever's settings (`%APPDATA%\rune-lever*`,
+        // `apps/desktop/src/workspace/system/dirs.rs`) or OpenCode Desktop's (`ai.opencode.desktop*`):
+        // the install swaps and deletes whole folders.
         #[cfg(windows)]
-        let protected_data_dirs = {
-            let mut dirs = Vec::new();
-            if let Some(roaming) = rune_update::win_install::folders::roaming_app_data() {
-                dirs.push(roaming.join(STABLE_ID));
-                dirs.push(roaming.join(DEV_ID));
-            }
-            if let Some(env_roaming) = std::env::var_os("APPDATA")
-                .map(std::path::PathBuf::from)
-                .filter(|p| p.is_absolute())
-            {
-                dirs.push(env_roaming.join(STABLE_ID));
-                dirs.push(env_roaming.join(DEV_ID));
-            }
-            dirs
-        };
+        let protected_data_dirs: Vec<std::path::PathBuf> = [
+            rune_update::win_install::folders::roaming_app_data(),
+            rune_update::win_install::folders::local_app_data(),
+            std::env::var_os("APPDATA").map(std::path::PathBuf::from),
+            std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|base| base.is_absolute())
+        .flat_map(|base| {
+            PROTECTED_DATA_FOLDERS
+                .iter()
+                .map(move |name| base.join(name))
+        })
+        .collect();
         #[cfg(not(windows))]
         let protected_data_dirs = Vec::new();
         let mut spec = ProductSpec::new(&self.name, &self.id, EXE, &self.version)
@@ -204,10 +227,10 @@ impl Product {
             .with_publisher(PUBLISHER)
             .with_homepage(HOMEPAGE)
             .with_accepted_artifacts(vec!["desktop-rune".to_owned(), "desktop".to_owned()])
-            .with_allowed_existing_exes(vec![
-                "Lever.exe".to_owned(),
-                "Lever Dev.exe".to_owned(),
-            ])
+            // Only an empty folder or one holding Lever's own exe takes an install: no other
+            // product's exe (OpenCode's `OpenCode.exe`, `opencode-desktop.exe`) marks a folder as
+            // Lever's (`rune_update::win_install::location::check_install_contents`).
+            .with_allowed_existing_exes(Vec::new())
             .with_protected_data_dirs(protected_data_dirs);
         if self.id == LOCAL_ID {
             spec = spec.with_shortcut_basename(format!("{} (Local)", self.name));
