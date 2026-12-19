@@ -2,9 +2,9 @@
 
 Lever is an open-source AI coding IDE built on [OpenCode](https://github.com/anomalyco/opencode). It adds
 a Kanban board where every card gets its own git worktree and is worked on by the agent you pick: OpenCode's
-own agent, on OpenCode's providers or on a saved OpenRouter API token, or an official provider CLI (Claude Code,
-Codex, Gemini CLI, Antigravity, Grok Build) running under one of your saved credentials. The worktree-per-card and connector-per-CLI ideas come from
-[Vibe Kanban](https://github.com/BloopAI/vibe-kanban); the credential isolation rules come from
+own agent, on the providers connected in OpenCode itself, or an official provider CLI (Claude Code, Codex, Gemini CLI,
+Antigravity, Grok Build) running under one of your saved credentials. The worktree-per-card and connector-per-CLI
+ideas come from [Vibe Kanban](https://github.com/BloopAI/vibe-kanban); the credential isolation rules come from
 measuring each CLI's behaviour with isolated config directories.
 
 ## Goals of this part
@@ -15,11 +15,15 @@ measuring each CLI's behaviour with isolated config directories.
    config dir. Sign in with a printed command, verify, rename, delete safely. A Google subscription signs in
    and runs through Google's Antigravity CLI (`agy`); a Google API key runs Gemini CLI. Each subscription shows
    how much of its limits it has used (5-hour, weekly, per model), read through its own CLI, never by calling a
-   provider API with a lifted token. An OpenRouter API token has no CLI: it runs OpenCode's own agent, through an
-   OpenCode provider Lever registers for that token (`lever-<credential id>`, "OpenRouter · <label>", a copy of
-   OpenCode's `openrouter` provider). The provider holds a placeholder, never the key: a request hook scoped to that
-   provider adds the key to each model request as it leaves. The provider also shows in OpenCode's own model picker,
-   where it works the same way. Its check and its credit use come from OpenRouter's key endpoint.
+   provider API with a lifted token.
+
+   OpenRouter is not a Lever credential. A card on OpenCode's own agent uses OpenCode's own `openrouter` provider
+   (model `openrouter/<OpenRouter model id>`, such as `openrouter/anthropic/claude-sonnet-4.5`) on the key connected in
+   OpenCode's Settings → Providers, found in OpenCode's own order: the active saved connection or env var
+   (`OPENROUTER_API_KEY`), then a key in OpenCode's config. Lever never stores or copies that key. It shows the key's
+   credit use, read at OpenRouter's key endpoint, beside the credentials, naming where the key comes from. A
+   connection that is not an API key reads as unsupported. OpenRouter keys saved as Lever credentials by 0.1.1 are
+   retired: they still list, so they can be removed (their stored key with them), but never run, re-key or verify.
 3. **Connectors.** One small adapter per CLI: build argv, parse its JSON stream into normalized `RunEvent`s,
    detect the binary. A runner spawns it in a directory with a credential's environment.
 4. **Board.** Columns To do, In progress, In review, Done. A card has a title, description and agent choice.
@@ -27,7 +31,8 @@ measuring each CLI's behaviour with isolated config directories.
    In progress. When the run ends the card moves to In review. Follow-up, stop, view log, view diff,
    delete card (optionally removing its worktree).
 5. **Desktop.** A Board dialog (titlebar button and command) and a Credentials page in Settings, with logins and
-   API tokens grouped by provider and a usage meter per subscription.
+   API tokens grouped by provider, a usage meter per subscription, and the credit use of the OpenRouter key
+   connected in OpenCode.
 6. **Branding.** The user-facing product is Lever: binary `lever`, app name, window title, icon, data dirs
    separate from any OpenCode install.
 
@@ -42,7 +47,7 @@ packages/lever            @lever/plugin — server plugin, registered as a built
   src/contract.ts         schemas, RPC definition ("lever"), module interfaces   (integrator-owned)
   src/paths.ts            on-disk layout under LEVER_HOME (~/.lever)             (integrator-owned)
   src/credential/**       CredentialService                                      (track A)
-  src/openrouter/**       OpenRouter key endpoint, one OpenCode provider per OpenRouter credential
+  src/openrouter/**       OpenRouter's key endpoint, for the credit use of OpenCode's OpenRouter key
   src/connector/**        ConnectorService + 5 connectors + runner               (track B)
   src/board/**, index.ts  board store, worktrees, runs, OpenCode agent, RPC      (track C)
 packages/desktop/plugins/lever   desktop UI: Board dialog + Credentials settings page   (track D)
@@ -56,10 +61,10 @@ The desktop calls `Server.RpcAsync("lever", method, input, { directory })` and l
 
 - Run the official CLIs only. Never lift a subscription token into a direct API call.
 - The one direct provider call Lever makes is `GET https://openrouter.ai/api/v1/key`, and only with an OpenRouter
-  API key, to check that key and read its credit use. It follows no redirect, and a timeout, a 429 or a 5xx is
-  "could not tell". No subscription token is ever sent to it or to any other provider API. Model requests on an
-  OpenRouter key are OpenCode's own, through its OpenRouter package, with the key added by Lever's request hook;
-  like any OpenCode session, a card's session also asks a small model on the same key for its title.
+  API key (the one connected in OpenCode), to read its credit use. It follows no redirect, and a timeout, a 429 or a
+  5xx is "could not tell". No subscription token or OAuth sign-in is ever sent to it or to any other provider API.
+  Lever keeps only the reading and which of OpenCode's connections it came from, never the key, and never puts the
+  key in a log, an event or an answer. Model requests on OpenRouter are OpenCode's own.
 - One config dir per credential, pinned with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` or
   `GROK_HOME`, always an absolute path without `~` or a trailing slash. Scrub every inherited variable
   that could outrank it, then set the credential's own secret last.

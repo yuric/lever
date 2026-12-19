@@ -33,12 +33,15 @@ export type Engine = {
   scrub: string[]
 }
 
-/** The providers that run an official CLI. OpenRouter runs none: its key runs Lever's own OpenCode agent. */
+/** The providers that run an official CLI. OpenRouter is retired (see Provider in contract.ts) and runs none. */
 export type CliProvider = Exclude<Provider, "openrouter">
+
+/** What a retired OpenRouter credential answers to everything but list, get, rename and remove. */
+export const RETIRED = "OpenRouter now uses the key connected in OpenCode's Settings → Providers; remove this saved key"
 
 /** The engine a credential runs on: a google subscription signs in through Antigravity, a google key runs Gemini CLI. */
 export function engineFor(provider: Provider, kind: CredentialKind) {
-  if (provider === "openrouter") throw new LeverError("invalid", "OpenRouter runs no CLI; its key runs Lever's own OpenCode agent")
+  if (provider === "openrouter") throw new LeverError("invalid", RETIRED)
   return provider === "google" && kind === "subscription" ? antigravity : engines[provider]
 }
 
