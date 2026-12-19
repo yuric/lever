@@ -88,7 +88,7 @@ describe("lever RPC handlers", () => {
     const handlers = makeHandlers(services().value, "/")
     const result = await Effect.runPromise(handlers["connectors.list"]({}, context))
     expect(result.connectors[0]).toEqual(OPENCODE)
-    expect(result.connectors.map((connector) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "grok"])
+    expect(result.connectors.map((connector) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
   })
 
   test("credential mutations notify the credentials scope", async () => {

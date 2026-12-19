@@ -39,6 +39,10 @@ export function makeHandlers(services: Services, directory: string): RpcHandlers
     "credentials.login": (input, context) => call(context, () => credentials.login(input.id)),
     "credentials.verify": (input, context) => call(context, () => credentials.verify(input.id).then(credentialsChanged)),
     "credentials.delete": (input, context) => call(context, () => credentials.delete(input.id).then(credentialsChanged)),
+    "credentials.usage": (_, context) =>
+      call(context, async () => {
+        throw new LeverError("failed", "Usage readings are not wired up yet")
+      }),
 
     "board.get": (_, context) => call(context, async () => ({ board: await board.get(directory) })),
     "board.setBase": (input, context) => call(context, async () => ({ board: await board.setBase(directory, input.baseBranch) })),

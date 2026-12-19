@@ -7,6 +7,10 @@
  *   <home>/boards/<key>.json           one board per repository                       — board/**
  *   <home>/runs/<runId>.jsonl          every RunEntry of a run, one JSON per line     — board/**
  *   <home>/worktrees/<repo>-<key6>/<card-short-id>-<slug>/   card worktrees           — board/**
+ *   <home>/usage.json                  the latest usage reading per credential         — usage/**
+ *   <home>/agent/                      0700: the board's agent socket(s) and agent.json — agent/**
+ *   <home>/agent/agent.json            { socket, pid } of the newest live Lever server   — agent/**
+ *   <home>/runs/<runId>.mcp.json       Claude Code's per-run MCP config (0600)          — agent/**
  *
  * Paths are always absolute and never contain `~`: Claude Code hashes the raw CLAUDE_CONFIG_DIR string into its
  * keychain service name, so `~/x`, `/Users/me/x` and `/Users/me/x/` are three different logins.
@@ -32,6 +36,10 @@ export const boardsRoot = () => path.join(home(), "boards")
 export const runsRoot = () => path.join(home(), "runs")
 export const runFile = (runId: string) => path.join(runsRoot(), `${runId}.jsonl`)
 export const worktreesRoot = () => path.join(home(), "worktrees")
+export const usageFile = () => path.join(home(), "usage.json")
+export const agentDir = () => path.join(home(), "agent")
+export const agentFile = () => path.join(agentDir(), "agent.json")
+export const runMcpFile = (runId: string) => path.join(runsRoot(), `${runId}.mcp.json`)
 
 /** Stable key for a repository root: first 16 hex chars of sha256 of its absolute path. */
 export const boardKey = (root: string) => createHash("sha256").update(path.resolve(root)).digest("hex").slice(0, 16)

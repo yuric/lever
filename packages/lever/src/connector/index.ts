@@ -1,14 +1,15 @@
 import { LeverError, type CliConnectorId, type Connector, type ConnectorService } from "../contract.js"
+import { antigravity } from "./antigravity.js"
 import { claude } from "./claude.js"
 import { codex } from "./codex.js"
 import { gemini } from "./gemini.js"
 import { grok } from "./grok.js"
 import { startRun } from "./runner.js"
 
-export { claude, codex, gemini, grok }
+export { antigravity, claude, codex, gemini, grok }
 
 export function makeConnectorService(): ConnectorService {
-  const all: Record<CliConnectorId, Connector> = { "claude-code": claude, codex, gemini, grok }
+  const all: Record<CliConnectorId, Connector> = { "claude-code": claude, codex, gemini, antigravity, grok }
   const get = (id: CliConnectorId) => {
     const connector = all[id]
     if (!connector) throw new LeverError("not_found", `No connector named ${id}`)
