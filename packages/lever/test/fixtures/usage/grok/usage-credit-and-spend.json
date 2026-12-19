@@ -1,0 +1,87 @@
+{
+  "meta": {
+    "provider": "grok",
+    "tool": "grok",
+    "tool_version": "1.0.106",
+    "date": "2026-12-09",
+    "basis": "made_from_schema",
+    "kind": "usage",
+    "command": [
+      "agent",
+      "stdio"
+    ],
+    "shows": "Grok Build monthly period with credit usage percent, on-demand spend, and prepaid credits",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "Monthly limit",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": 34.6,
+          "reset_at": "2027-01-01T00:00:00Z",
+          "value": null
+        },
+        {
+          "label": "On-demand spend",
+          "kind": "limit",
+          "window": "spend",
+          "percent_used": 25,
+          "reset_at": "2027-01-01T00:00:00Z",
+          "value": null
+        },
+        {
+          "label": "Credits remaining",
+          "kind": "allowance",
+          "window": null,
+          "percent_used": null,
+          "reset_at": null,
+          "value": 12.5
+        }
+      ],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-604000000002"
+  },
+  "session": {
+    "initialize": {
+      "result": {
+        "protocolVersion": 1,
+        "agentInfo": {
+          "name": "grok-build",
+          "version": "1.0.106 LVRG-REPLY-604000000002"
+        },
+        "defaultAuthMethodId": "<scrubbed>",
+        "authMethods": []
+      }
+    },
+    "_x.ai/auth/info": {
+      "result": {
+        "email": "<scrubbed>"
+      }
+    },
+    "_x.ai/billing": {
+      "result": {
+        "config": {
+          "currentPeriod": {
+            "type": "USAGE_PERIOD_TYPE_MONTHLY",
+            "start": "2026-12-01T00:00:00+00:00",
+            "end": "2027-01-01T00:00:00+00:00"
+          },
+          "creditUsagePercent": 34.56,
+          "onDemandCap": {
+            "val": 2000
+          },
+          "onDemandUsed": {
+            "val": 500
+          },
+          "prepaidBalance": {
+            "val": 1250
+          }
+        },
+        "subscription_tier": "<scrubbed>"
+      }
+    }
+  },
+  "marker": "LVRG-REPLY-604000000002"
+}

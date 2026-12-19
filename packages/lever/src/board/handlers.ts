@@ -4,13 +4,14 @@
  */
 import type { RpcCallContext, RpcHandlers } from "@opencode/plugin/effect/rpc"
 import { Effect } from "effect"
-import { type ConnectorInfo, type ConnectorService, type CredentialService, Lever, LeverError } from "../contract.js"
+import { type ConnectorInfo, type ConnectorService, type CredentialService, Lever, LeverError, type UsageService } from "../contract.js"
 import type { BoardService } from "./service.js"
 
 export interface Services {
   readonly board: BoardService.Interface
   readonly credentials: CredentialService
   readonly connectors: ConnectorService
+  readonly usage: UsageService
   readonly notify: (event: BoardService.Changed) => void
 }
 
@@ -39,10 +40,8 @@ export function makeHandlers(services: Services, directory: string): RpcHandlers
     "credentials.login": (input, context) => call(context, () => credentials.login(input.id)),
     "credentials.verify": (input, context) => call(context, () => credentials.verify(input.id).then(credentialsChanged)),
     "credentials.delete": (input, context) => call(context, () => credentials.delete(input.id).then(credentialsChanged)),
-    "credentials.usage": (_, context) =>
-      call(context, async () => {
-        throw new LeverError("failed", "Usage readings are not wired up yet")
-      }),
+    "credentials.usage": (input, context) =>
+      call(context, async () => ({ usage: input.refresh ? await services.usage.refresh(input.ids) : await services.usage.list(input.ids) })),
 
     "board.get": (_, context) => call(context, async () => ({ board: await board.get(directory) })),
     "board.setBase": (input, context) => call(context, async () => ({ board: await board.setBase(directory, input.baseBranch) })),

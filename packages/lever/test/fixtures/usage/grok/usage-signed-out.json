@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "provider": "grok",
+    "tool": "grok",
+    "tool_version": "1.0.106",
+    "date": "2026-12-09",
+    "basis": "made_from_schema",
+    "kind": "usage",
+    "command": [
+      "agent",
+      "stdio"
+    ],
+    "shows": "Grok Build signed-out session with null defaultAuthMethodId and -32000 billing error",
+    "expect": {
+      "state": "signed_out",
+      "figures": [],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-604000000003"
+  },
+  "session": {
+    "initialize": {
+      "result": {
+        "protocolVersion": 1,
+        "agentInfo": {
+          "name": "grok-build",
+          "version": "1.0.106 LVRG-REPLY-604000000003"
+        },
+        "defaultAuthMethodId": null,
+        "authMethods": []
+      }
+    },
+    "_x.ai/billing": {
+      "error": {
+        "code": -32000,
+        "message": "Authentication required"
+      }
+    }
+  },
+  "marker": "LVRG-REPLY-604000000003"
+}

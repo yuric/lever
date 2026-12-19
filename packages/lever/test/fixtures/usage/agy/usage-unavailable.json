@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "provider": "agy",
+    "tool": "agy",
+    "tool_version": "1.5.27",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Antigravity usage JSON with empty groups returns unavailable.",
+    "basis": "made_from_schema",
+    "expect": {
+      "state": "unavailable",
+      "figures": [],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-9e3100000004"
+  },
+  "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[]}}}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-9e3100000004"
+}

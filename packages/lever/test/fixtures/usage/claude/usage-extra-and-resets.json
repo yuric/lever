@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "provider": "claude",
+    "tool": "claude",
+    "tool_version": "2.1.340",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Classic rate_limits fallback with extra_usage enabled, overage clamping, and cedar_ember resets_left_total.",
+    "basis": "made_from_recorded",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "Week, all models",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": 65.2,
+          "reset_at": "2026-12-14T05:59:59Z",
+          "value": null
+        },
+        {
+          "label": "5-hour session",
+          "kind": "limit",
+          "window": "five_hour",
+          "percent_used": 100,
+          "reset_at": "2026-12-10T01:00:00Z",
+          "value": null
+        },
+        {
+          "label": "Opus",
+          "kind": "limit",
+          "window": "per_model",
+          "percent_used": 41.5,
+          "reset_at": "2026-12-14T05:59:59Z",
+          "value": null
+        },
+        {
+          "label": "Extra usage",
+          "kind": "limit",
+          "window": "spend",
+          "percent_used": 43.3,
+          "reset_at": null,
+          "value": null
+        }
+      ],
+      "resets": [
+        {
+          "count": 2,
+          "kind": "full",
+          "expires_at": null
+        }
+      ]
+    },
+    "marker": "LVRG-REPLY-c1a000000002"
+  },
+  "stdout": "{\"type\":\"control_response\",\"response\":{\"request_id\":\"u1\",\"subtype\":\"success\",\"response\":{\"subscription_type\":\"<scrubbed>\",\"rate_limits_available\":true,\"rate_limits\":{\"five_hour\":{\"utilization\":108,\"resets_at\":\"2026-12-10T01:00:00+00:00\"},\"seven_day\":{\"utilization\":65,\"utilization_precise\":65.23,\"resets_at\":\"2026-12-14T05:59:59+00:00\"},\"seven_day_sonnet\":null,\"seven_day_opus\":{\"utilization\":41.5,\"resets_at\":\"2026-12-14T05:59:59+00:00\"},\"cedar_ember\":{\"resets_left_total\":2},\"extra_usage\":{\"is_enabled\":true,\"monthly_limit\":5000,\"used_credits\":2163,\"utilization\":43.26}}}}}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-c1a000000002"
+}

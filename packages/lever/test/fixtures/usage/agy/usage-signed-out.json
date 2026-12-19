@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "provider": "agy",
+    "tool": "agy",
+    "tool_version": "1.5.27",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Antigravity signed-out response on standard error.",
+    "basis": "made_from_recorded",
+    "expect": {
+      "state": "signed_out",
+      "figures": [],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-9e3100000003"
+  },
+  "stdout": "",
+  "stderr": "Please sign in to view account usage\n",
+  "exit_status": 1,
+  "marker": "LVRG-REPLY-9e3100000003"
+}
