@@ -161,20 +161,25 @@ build signs and notarizes, and the release notes say so. A build with only some 
 | `APPLE_NOTARY_KEY_ID` | that key's id | shown beside the key |
 | `APPLE_NOTARY_ISSUER_ID` | that key's issuer id | shown above the keys |
 
-`script/lever/set-macos-secrets.sh` sets them from the files on your Mac and prints no secret. It removes the
-other way's secrets:
+`script/lever/set-macos-secrets.sh` sets them from your Mac and prints no secret. It removes the other way's
+secrets:
 
 ```bash
-script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 [you@example.com]              # Apple ID
-script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 AuthKey_KEYID.p8 <issuer-id>   # API key
+script/lever/set-macos-secrets.sh --keychain ~/Downloads/AuthKey_KEYID.p8 <issuer-id>   # API key
+script/lever/set-macos-secrets.sh --keychain [you@example.com]                          # Apple ID
 ```
 
-It asks for the `.p12` password, and with an Apple ID for the email if it isn't given and an app-specific password. It reads the team id from the
-certificate. Before it sets anything, it checks three things:
+`--keychain` exports the Developer ID Application certificate and its private key from your keychains, and no other
+identity, with `export-identity-macos.swift`. It uses a random `.p12` password, which becomes the password secret,
+and deletes the `.p12` afterwards. macOS asks you to allow the export with your login password. To use a `.p12`
+you exported from Keychain Access instead, pass its path; the script then asks for its password. With an Apple ID it
+asks for the email if it isn't given and for an app-specific password, and reads the team id from the certificate.
 
-- the password opens the `.p12`, in a throwaway keychain that it deletes again;
+Before it sets anything, it checks three things:
+
+- the `.p12` opens, in a throwaway keychain that it deletes again;
 - the `.p12` holds a Developer ID Application identity;
-- Apple accepts the Apple ID or the key, with `notarytool history`.
+- Apple accepts the key or the Apple ID, with `notarytool history`.
 
 With them, each macOS job:
 

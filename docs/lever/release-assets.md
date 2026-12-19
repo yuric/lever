@@ -104,7 +104,7 @@ A platform workflow fails rather than upload a build that does not start.
   | `APPLE_NOTARY_APPLE_ID`, `APPLE_NOTARY_PASSWORD`, `APPLE_NOTARY_TEAM_ID` | an Apple ID, an app-specific password for it, and the team id |
   | or `APPLE_NOTARY_KEY`, `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID` | an App Store Connect API key (the `.p8` file's text), its id and its issuer id |
 
-  Set one way to sign in to the notary service, not both. `script/lever/set-macos-secrets.sh` sets them from files on
+  Set one way to sign in to the notary service, not both. `script/lever/set-macos-secrets.sh --keychain` sets them from
   your Mac (see `macos-release.md`).
 
 - **Windows:** builds are not signed yet, so SmartScreen warns on first run.
