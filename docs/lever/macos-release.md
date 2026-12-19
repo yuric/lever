@@ -45,8 +45,8 @@ script/lever/verify-macos-app.sh dist/macos/from-dmg/Lever.app dist/macos/verify
    Rosetta.
 2. **The app.** It builds the app with `packages/desktop/apps/desktop/scripts/build-app.sh` on the `stable`
    channel, as `com.ycstudios.lever`, for `aarch64-apple-darwin` or `x86_64-apple-darwin`, with the `release-thin`
-   profile. `OPENCODE_RUNE_PROFILE=release` builds with fat LTO instead, which takes far longer. The checked-in
-   profile-guided data is stamped for another Rune pin, so `build-app.sh` leaves it out either way. It copies the
+   profile. `OPENCODE_RUNE_PROFILE=release` builds with fat LTO instead, which takes far longer. There is no
+   profile-guided data for `release-thin` on either architecture, so the app is built without it. It copies the
    CLI in as `Contents/Resources/lever-cli` with `lever-cli.version`; the sidecar resolver
    (`workspace/servers/sidecar/cli.rs`) runs that copy, so the app needs no `OPENCODE_DESKTOP_CLI_DEV` and no
    `lever` on `PATH`. The crate version is stamped for the build and put back afterwards. Every Mach-O file in
@@ -114,7 +114,7 @@ git tag lever-v0.1.1 && git push origin refs/tags/lever-v0.1.1
 
 Lever's tags are `lever-v<version>`. A clone that fetches OpenCode also has OpenCode's `v*` tags, and `v0.1.1`
 there is an OpenCode release, so a plain `v0.1.1` would mean two different commits. Running the workflow again
-for the same tag replaces the files on the existing draft.
+for the same tag replaces the files on the existing release.
 
 ## Signing
 
@@ -131,9 +131,11 @@ entitlements below, from `.github/release/entitlements/`; the script checks both
 | the `.dmg` | none | |
 
 The identity is `LEVER_SIGN_IDENTITY`, and `-` (the default) signs ad-hoc. Ad-hoc signing runs the same steps with
-the same entitlements and the same hardened runtime, so every build, local or CI, runs the signing code, and the
-app is verified under the runtime it ships with. It leaves out only the secure timestamp, which Apple issues for
-Developer ID signatures alone, and notarization.
+the same entitlements and the same hardened runtime, so every build, local or CI, runs the signing code. macOS
+enforces the hardened runtime on an ad-hoc signature too: without `desktop-cli.plist`, `lever-cli` could neither
+map JIT memory nor load a library it unpacked. So when `verify-macos-app.sh` sees the app start its server from
+the bundled CLI, the entitlements are known to be enough. Ad-hoc signing leaves out only the secure timestamp,
+which Apple issues for Developer ID signatures alone, and notarization.
 
 An ad-hoc build is not notarized, so Gatekeeper blocks it on first open. The release notes then tell users to
 clear the quarantine flag once (`xattr -dr com.apple.quarantine /Applications/Lever.app`).
