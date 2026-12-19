@@ -34,10 +34,6 @@ impl TipsHost for App {
         !self.plugins.window_blurred.get() && self.toast.stack.page() == rune_kit::ToastPage::Shown
     }
 
-    fn is_touch_device(&self) -> bool {
-        session_view::style::hover_none()
-    }
-
     fn route_key(&self) -> TipRoute {
         let version = rune::Tracked::version(&self.route);
         self.kernel
@@ -100,6 +96,4 @@ fn force_scene(s: &mut App, tip: Tip) {
 #[cfg(not(target_arch = "wasm32"))]
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("tip-browse", |s| force_scene(s, Tip::Browse)),
-    ("tip-hex", |s| force_scene(s, Tip::Hex)),
-    ("tip-mobile", |s| force_scene(s, Tip::Mobile)),
 ]);

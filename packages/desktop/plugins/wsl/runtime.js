@@ -1,6 +1,6 @@
 // WSL's commands and what they print (Desktop's `runtime.ts`, `remote-cli.ts`): `wsl.exe`'s
 // arguments, the scripts run inside a distro, and the parsers for `--list --verbose`,
-// `--list --online` and `opencode --version`.
+// `--list --online` and `lever --version`.
 
 const decode = require("./decode");
 
@@ -62,11 +62,11 @@ function isAllowedServiceEnv(key, value) {
 }
 
 // The managed CLI's path, falling back to non-Windows-interop PATH entries and standard
-// install locations (so package-managed installs like `/usr/bin/opencode` are discovered).
+// install locations (so package-managed installs like `/usr/bin/lever` are discovered).
 runtime.DISCOVER_SCRIPT = [
     'cli=""',
-    'if [ -n "${HOME:-}" ] && [ -f "$HOME/.opencode/bin/opencode" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then',
-    '  cli="$HOME/.opencode/bin/opencode"',
+    'if [ -n "${HOME:-}" ] && [ -f "$HOME/.lever/bin/lever" ] && [ -x "$HOME/.lever/bin/lever" ]; then',
+    '  cli="$HOME/.lever/bin/lever"',
     'fi',
     'if [ -z "$cli" ]; then',
     '  __oc_rest="${PATH:-}:"',
@@ -79,19 +79,19 @@ runtime.DISCOVER_SCRIPT = [
     '      *) continue ;;',
     '    esac',
     '    __oc_dir="${__oc_dir%/}"',
-    '    if [ -f "$__oc_dir/opencode" ] && [ -x "$__oc_dir/opencode" ]; then',
-    '      cli="$__oc_dir/opencode"',
+    '    if [ -f "$__oc_dir/lever" ] && [ -x "$__oc_dir/lever" ]; then',
+    '      cli="$__oc_dir/lever"',
     '      break',
     '    fi',
     '  done',
     'fi',
     'if [ -z "$cli" ]; then',
-    '  if [ -n "${HOME:-}" ] && [ -f "$HOME/.local/bin/opencode" ] && [ -x "$HOME/.local/bin/opencode" ]; then',
-    '    cli="$HOME/.local/bin/opencode"',
-    '  elif [ -f /usr/local/bin/opencode ] && [ -x /usr/local/bin/opencode ]; then',
-    '    cli=/usr/local/bin/opencode',
-    '  elif [ -f /usr/bin/opencode ] && [ -x /usr/bin/opencode ]; then',
-    '    cli=/usr/bin/opencode',
+    '  if [ -n "${HOME:-}" ] && [ -f "$HOME/.local/bin/lever" ] && [ -x "$HOME/.local/bin/lever" ]; then',
+    '    cli="$HOME/.local/bin/lever"',
+    '  elif [ -f /usr/local/bin/lever ] && [ -x /usr/local/bin/lever ]; then',
+    '    cli=/usr/local/bin/lever',
+    '  elif [ -f /usr/bin/lever ] && [ -x /usr/bin/lever ]; then',
+    '    cli=/usr/bin/lever',
     '  fi',
     'fi',
     'if [ -n "$cli" ]; then printf \'%s\\n\' "$cli"; fi',
@@ -101,13 +101,13 @@ runtime.DISCOVER_SCRIPT = [
 // Prints the saved `service.json` (or `service-local.json` for local builds) inside a
 // format-split sentinel so login-shell startup output cannot corrupt JSON parsing. Matches
 // `shell_env.rs` config-dir resolution: `OPENCODE_CONFIG_DIR`, else `<XDG_CONFIG_HOME ||
-// $HOME/.config>/opencode`. Prints nothing when absent or unreadable.
+// $HOME/.config>/lever`. Prints nothing when absent or unreadable.
 runtime.serviceConfigScript = function serviceConfigScript(packaged, marker) {
     const file = packaged ? "service.json" : "service-local.json";
     const lines = [
         '__oc_d="${OPENCODE_CONFIG_DIR:-}"',
-        '[ -n "$__oc_d" ] || [ -z "${XDG_CONFIG_HOME:-}" ] || __oc_d="$XDG_CONFIG_HOME/opencode"',
-        '[ -n "$__oc_d" ] || [ -z "${HOME:-}" ] || __oc_d="$HOME/.config/opencode"',
+        '[ -n "$__oc_d" ] || [ -z "${XDG_CONFIG_HOME:-}" ] || __oc_d="$XDG_CONFIG_HOME/lever"',
+        '[ -n "$__oc_d" ] || [ -z "${HOME:-}" ] || __oc_d="$HOME/.config/lever"',
         `__oc_f="$__oc_d/${file}"`,
         'if [ -n "$__oc_d" ] && [ -f "$__oc_f" ] && [ -r "$__oc_f" ]; then',
     ];
@@ -176,6 +176,11 @@ function validVersion(version) {
     return version === "local" || (/^\d/.test(version) && /^[A-Za-z0-9.+-]+$/.test(version));
 }
 
+// Whether Lever publishes a Linux build the installer below can fetch. It does not yet: the
+// `install` script on `main` still installs OpenCode, so `app.js` stops before running it. A
+// `lever` already in the distro is still found. Set this to true once Lever publishes its own.
+runtime.INSTALL_PUBLISHED = false;
+
 // The managed CLI installer, which also puts it on the shell's PATH, then a check that what it
 // installed runs.
 runtime.installScript = function installScript(version) {
@@ -183,14 +188,14 @@ runtime.installScript = function installScript(version) {
         return null;
     }
     return (
-        "set -eu\ncurl -fsSL https://raw.githubusercontent.com/anomalyco/opencode/v2/install | bash -s -- --version " +
+        "set -eu\ncurl -fsSL https://raw.githubusercontent.com/yuric/lever/main/install | bash -s -- --version " +
         runtime.quote(version) +
-        '\n"$HOME/.opencode/bin/opencode" --version >/dev/null\n'
+        '\n"$HOME/.lever/bin/lever" --version >/dev/null\n'
     );
 };
 
 // The server's script: bounded login-shell PATH probe (merged ahead of inherited PATH and
-// deduplicated), standard user bin dirs, Windows `/mnt/*` stripped, saved `opencode service set
+// deduplicated), standard user bin dirs, Windows `/mnt/*` stripped, saved `lever service set
 // env` applied before loopback `NO_PROXY`/`no_proxy` merge and sidecar-authoritative overrides,
 // then `serve` on `port`.
 runtime.sidecarScript = function sidecarScript(opencode, password, port, packaged, serviceEnv) {
@@ -266,7 +271,7 @@ runtime.sidecarScript = function sidecarScript(opencode, password, port, package
         "fi",
         'PATH="${PATH:-}"',
         'if [ -n "${HOME:-}" ]; then',
-        '  for __oc_dir in "$HOME/.local/bin" "$HOME/.opencode/bin"; do',
+        '  for __oc_dir in "$HOME/.local/bin" "$HOME/.lever/bin"; do',
         '    case ":$PATH:" in',
         '      *":$__oc_dir:"*) ;;',
         '      *) PATH="${__oc_dir}${PATH:+:$PATH}" ;;',
@@ -342,7 +347,7 @@ runtime.firstLine = function firstLine(value) {
     return null;
 };
 
-// `opencode --version`'s version: the word after its last ` v`, or the line.
+// `lever --version`'s version: the word after its last ` v`, or the line.
 // Reject error text that wsl.exe prints to stdout when a distro is missing.
 runtime.parseVersion = function parseVersion(output) {
     const line = runtime.firstLine(output);

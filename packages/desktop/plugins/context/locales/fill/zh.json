@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "累计增长",
   "error.previewUnavailable": "此项无法预览。",
   "error.toolsUnavailable": "仅在挂载会话工作区时可用工具定义。",
-  "error.upgradeServer": "上下文明细需要更新版本的 OpenCode 服务器。请升级服务器后重试。",
+  "error.upgradeServer": "上下文明细需要更新版本的 Lever 服务器。请升级服务器后重试。",
   "error.verbatimUnavailable": "服务器未返回此项的原始文本。",
   "export.note.mediaOmitted": "为适应内存已省略内联媒体",
   "export.note.truncated": "已在 12 MB 处截断",

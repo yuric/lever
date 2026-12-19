@@ -81,7 +81,7 @@ pub(super) fn about_other_contributors(s: &App) -> u32 {
             opencode_kit::async_task::spawn_async("about-contributors", async move {
                 let agent = net_trust::build_agent(net_trust::agent_config().build());
                 let req = agent
-                    .get("https://api.github.com/repos/anomalyco/opencode/contributors?anon=1&per_page=1")
+                    .get("https://api.github.com/repos/yuric/lever/contributors?anon=1&per_page=1")
                     .header("Accept", "application/vnd.github+json")
                     .header("X-GitHub-Api-Version", "2022-11-28");
                 #[cfg(target_arch = "wasm32")]

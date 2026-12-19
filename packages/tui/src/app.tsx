@@ -1222,7 +1222,7 @@ function App() {
         name: "docs.open",
         title: "Open docs",
         run: () => {
-          openUrl("https://opencode.ai/docs").catch(() => {})
+          openUrl("https://github.com/yuric/lever#readme").catch(() => {})
           dialog.clear()
         },
         category: "System",

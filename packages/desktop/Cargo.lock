@@ -1670,7 +1670,6 @@ name = "opencode-feature-tips"
 version = "0.0.1"
 dependencies = [
  "harness-log",
- "hex-client",
  "opencode-i18n",
  "opencode-kernel",
  "opencode-platform",

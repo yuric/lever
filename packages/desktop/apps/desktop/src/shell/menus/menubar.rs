@@ -14,7 +14,7 @@ use opencode_i18n::t;
 use rune::{AppHandle, MenuError, MenuItem, Tx};
 
 use crate::App;
-use crate::app_menu::{Act, BUG_URL, EditKey, FEEDBACK_URL, run};
+use crate::app_menu::{Act, BUG_URL, DOCS_URL, EditKey, FEEDBACK_URL, run};
 use crate::keymap::Bind;
 
 /// Lifecycle of one registered window's [`AppHandle`] in `HANDLES`.
@@ -264,7 +264,6 @@ fn resolve_native_after(
         ("go", "previous-session") => "Go/PreviousSession",
         ("go", "next-session") => "Go/NextSession",
         ("help", "documentation") => "Help/Documentation",
-        ("help", "support-forum") => "Help/SupportForum",
         ("help", "export-logs") => "Help/ExportLogs",
         ("help", "share-feedback") => "Help/ShareFeedback",
         ("help", "report-bug") => "Help/ReportBug",
@@ -339,8 +338,7 @@ fn go() -> Vec<MenuItem<App>> {
 fn help() -> Vec<MenuItem<App>> {
     let m = Some("Help");
     vec![
-        act_item(m, "Help/Documentation", t!("desktop.menu.documentation"), Act::Open("https://opencode.ai/docs")),
-        act_item(m, "Help/SupportForum", t!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode")),
+        act_item(m, "Help/Documentation", t!("desktop.menu.documentation"), Act::Open(DOCS_URL)),
         act_item(m, "Help/ExportLogs", t!("desktop.menu.exportLogs"), Act::ExportLogs),
         MenuItem::separator().menu("Help"),
         act_item(m, "Help/ShareFeedback", t!("desktop.menu.shareFeedback"), Act::Open(FEEDBACK_URL)),

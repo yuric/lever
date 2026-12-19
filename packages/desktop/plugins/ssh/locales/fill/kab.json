@@ -17,7 +17,7 @@
   "error.platform": "Tiɣerɣert-a tanmeggagt ur tettwadhel ara. Asewjed awurman yesra akka tura Linux neɣ macOS ɣef x64 neɣ arm64.",
   "error.install": "Ur nezmir ara ad nesbedd aqeddac anmeggag. Senqed tuqqna d tallunt tilellit ɣef uḍebsi, yerna wali ma yettwasbedd tar.",
   "error.unpublished": "Ulac aqeddac anmeggag i d-yeffɣen i lqem-a n Desktop. I yileqman n tneflit, sebedd V2 ɣef usenneftaɣ, sekker-it, sakin ɛreḍ tikkelt-nniḍen.",
-  "error.service": "Tuqqna SSH tedda, maca aqeddac OpenCode ur yewjid ara.",
+  "error.service": "Tuqqna SSH tedda, maca aqeddac Lever ur yewjid ara.",
   "error.host-key": "Ur nezmir ara ad nsenqed timagit n usenneftaɣ. Senqed adsil-is uqbel ad tleqqmeḍ tabdart n yisenneftaɣen SSH yettwassnen.",
   "error.ssh-missing": "Ur d-nufi ara OpenSSH. Sebded amsaɣ OpenSSH yerna tḥeqqeq belli ssh yella deg PATH.",
   "error.unavailable": "SSH ulac-it",

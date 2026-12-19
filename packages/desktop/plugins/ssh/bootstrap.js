@@ -122,6 +122,12 @@ module.exports = function createBootstrap(deps) {
                 lastServiceDetail = startedExisting.failure.detail || "";
             }
         }
+        // Nothing usable on the host. The installer below fetches OpenCode's archives, which are not
+        // Lever, so stop before it downloads anything until Lever publishes its own.
+        if (!command.INSTALL_PUBLISHED) {
+            fail(attempt, command.failure("no-build", lastServiceDetail));
+            return;
+        }
         const probe = await ssh(attempt, args, command.PROBE_SCRIPT, 600);
         if (!probe) {
             return;

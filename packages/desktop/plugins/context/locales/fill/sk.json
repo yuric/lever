@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "Kumulatívny rast",
   "error.previewUnavailable": "Náhľad pre túto položku nie je k dispozícii.",
   "error.toolsUnavailable": "Definície nástrojov sú k dispozícii len vtedy, keď je pripojený pracovný priestor relácie.",
-  "error.upgradeServer": "Rozpis kontextu vyžaduje novší server OpenCode. Aktualizujte server a skúste to znova.",
+  "error.upgradeServer": "Rozpis kontextu vyžaduje novší server Lever. Aktualizujte server a skúste to znova.",
   "error.verbatimUnavailable": "Server pre túto položku nevrátil doslovný text.",
   "export.note.mediaOmitted": "vložené médiá vynechané kvôli pamäti",
   "export.note.truncated": "skrátené na 12 MB",

@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "رشد تجمعی",
   "error.previewUnavailable": "پیش‌نمایش برای این مورد در دسترس نیست.",
   "error.toolsUnavailable": "تعاریف ابزار تنها زمانی در دسترس هستند که فضای کاری جلسه متصل باشد.",
-  "error.upgradeServer": "تفکیک زمینه به سرور جدیدتر OpenCode نیاز دارد. سرور خود را ارتقا دهید و دوباره تلاش کنید.",
+  "error.upgradeServer": "تفکیک زمینه به سرور جدیدتر Lever نیاز دارد. سرور خود را ارتقا دهید و دوباره تلاش کنید.",
   "error.verbatimUnavailable": "متن دقیق برای این مورد توسط سرور بازگردانده نشد.",
   "export.note.mediaOmitted": "رسانه‌های درون‌خطی برای جا شدن در حافظه حذف شدند",
   "export.note.truncated": "در 12 MB کوتاه شد",

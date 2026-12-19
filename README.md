@@ -114,8 +114,24 @@ docs/lever/PRD.md               what this release does and the rules it keeps
 Everything else is OpenCode, kept close to upstream so it can be merged regularly. The board, credentials and run
 logs live in `~/.lever` (override with `LEVER_HOME`).
 
-Some OpenCode services are still reached under their own names, because they are OpenCode's to run: the models.dev
-catalog, OpenCode Zen and Go if you choose those providers, and the desktop's browser and office engine downloads.
+## Third-party services
+
+Lever is a local app with no servers of its own. Beyond the model providers and agent CLIs you sign in to yourself,
+these are the services it can contact. Most are OpenCode's to run, so they keep their own names: Lever does not
+host replacements or redirect them.
+
+| Service | What it is for | When Lever contacts it |
+|---|---|---|
+| [models.dev](https://models.dev) | The model catalog: provider and model names, context limits, prices. A snapshot ships in the build. | The server fetches it to refresh the model list. `OPENCODE_DISABLE_MODELS_FETCH=1` turns the fetch off; `OPENCODE_MODELS_URL` points it at a mirror. |
+| OpenCode Zen and Go (`opencode.ai/inference/…`) | The `opencode` and `opencode-go` model providers, including their free models. | Only if you connect or pick one of those providers. |
+| OpenCode Console (`opencode.ai/console`) | Sign-in, plus the Go allowance and Console budget views. | Only if you sign in to it. |
+| MCP OAuth client metadata (`opencode.ai/oauth/opencode/client.json`) | The client ID Lever presents when you sign in to a remote MCP server. The MCP server fetches it, not Lever. | When you sign in to an MCP server that accepts client ID metadata. |
+| Browser and office engine downloads (`opencode.ai/update/api/<channel>/browser-engine/opencode` and `…/office-engine/opencode`) | The desktop's built-in browser engine and the Word, Excel and PowerPoint viewer. | The first time you open the browser pane, or a `.docx`, `.xlsx` or `.pptx` file, in a build that includes the engine. |
+| JSON schemas (`opencode.ai/…/*.json`) | The `$schema` lines in config and theme files. | Never by Lever. Your editor may fetch them to validate the file. |
+| GitHub (`api.github.com`, `github.com/yuric/lever`) | The contributor count on the About page, and the Help, feedback and bug links. | When you open About, or press a link. |
+
+The Browse tip links out (to a Chrome Web Store listing) only if you press its button.
+Self-update is off, so nothing checks a release feed.
 
 ## Credits and license
 

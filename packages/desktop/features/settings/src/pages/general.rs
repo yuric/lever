@@ -299,7 +299,7 @@ fn help_feedback_link_face(p: &Pal) -> El {
 /// link rests underlined in `text-muted` and shifts to `text-base` on hover/focus.
 #[inline(never)]
 fn help_feedback_link<H: SettingsHost + 'static>(p: &Pal) -> El {
-    const URL: &str = "https://opencode.ai/desktop-feedback";
+    const URL: &str = "https://github.com/yuric/lever/issues/new?labels=feedback";
     help_feedback_link_face(p).on_press(|s: &mut H, tx: &mut Tx| crate::open_external(s, URL, tx))
 }
 

@@ -130,7 +130,7 @@ pub fn console_replaced<H: SettingsHost + 'static>(p: &Pal, key: String, name: &
 /// `.settings-extension-link`: underlined in `text-accent`, `text-accent-hover` under the pointer.
 pub(super) fn skills_link<H: SettingsHost + 'static>(p: &Pal, font: TextStyle) -> El {
     let words = t!("settings.extensions.addSkills");
-    const URL: &str = "https://opencode.ai/docs/skills";
+    const URL: &str = "https://github.com/yuric/lever#readme";
     text(words)
         .key("settings-extension-link")
         .font(font)

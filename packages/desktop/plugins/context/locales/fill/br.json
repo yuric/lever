@@ -46,7 +46,7 @@
   "chart.mode.totalTitle": "Crescimento acumulado",
   "error.previewUnavailable": "Prévia indisponível para este item.",
   "error.toolsUnavailable": "As definições de ferramentas só ficam disponíveis enquanto o workspace da sessão estiver montado.",
-  "error.upgradeServer": "O detalhamento de contexto requer um servidor OpenCode mais recente. Atualize seu servidor e tente novamente.",
+  "error.upgradeServer": "O detalhamento de contexto requer um servidor Lever mais recente. Atualize seu servidor e tente novamente.",
   "error.verbatimUnavailable": "Texto literal não retornado pelo servidor para este item.",
   "export.note.mediaOmitted": "mídia inline omitida para caber na memória",
   "export.note.truncated": "truncado em 12 MB",

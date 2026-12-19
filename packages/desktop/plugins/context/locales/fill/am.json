@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "ድምር እድገት",
   "error.previewUnavailable": "ለዚህ ንጥል ቅድመ እይታ አይገኝም።",
   "error.toolsUnavailable": "የመሳሪያ ትርጓሜዎች የሚገኙት የክፍለ ጊዜው የሥራ ቦታ ሲጫን ብቻ ነው።",
-  "error.upgradeServer": "የአውድ ዝርዝር አዲስ የOpenCode አገልጋይ ይፈልጋል። አገልጋይዎን ያሻሽሉ እና እንደገና ይሞክሩ።",
+  "error.upgradeServer": "የአውድ ዝርዝር አዲስ የLever አገልጋይ ይፈልጋል። አገልጋይዎን ያሻሽሉ እና እንደገና ይሞክሩ።",
   "error.verbatimUnavailable": "ለዚህ ንጥል ቃል በቃል ጽሑፍ በአገልጋዩ አልተመለሰም።",
   "export.note.mediaOmitted": "ማህደረ ትውስታን ለማስተካከል የውስጥ ሚዲያ ተትቷል",
   "export.note.truncated": "በ12 MB ተቆርጧል",

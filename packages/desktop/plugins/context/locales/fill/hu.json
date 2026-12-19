@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Halmozott növekedés",
   "error.previewUnavailable": "Ehhez az elemhez nem érhető el előnézet.",
   "error.toolsUnavailable": "Az eszközdefiníciók csak a munkamenet munkaterületének csatolása közben érhetők el.",
-  "error.upgradeServer": "A kontextusbontáshoz újabb OpenCode-szerver szükséges. Frissítsd a szervert, és próbáld újra.",
+  "error.upgradeServer": "A kontextusbontáshoz újabb Lever-szerver szükséges. Frissítsd a szervert, és próbáld újra.",
   "error.verbatimUnavailable": "A szerver nem adott vissza szó szerinti szöveget ehhez az elemhez.",
   "export.note.mediaOmitted": "beágyazott média kihagyva a memóriakorlát miatt",
   "export.note.truncated": "csonkolva 12 MB-nál",

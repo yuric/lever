@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Kumulativ vækst",
   "error.previewUnavailable": "Forhåndsvisning er ikke tilgængelig for dette element.",
   "error.toolsUnavailable": "Værktøjsdefinitioner er kun tilgængelige, mens sessionsarbejdsområdet er monteret.",
-  "error.upgradeServer": "Kontekstopdeling kræver en nyere OpenCode-server. Opgradér din server, og prøv igen.",
+  "error.upgradeServer": "Kontekstopdeling kræver en nyere Lever-server. Opgradér din server, og prøv igen.",
   "error.verbatimUnavailable": "Ordret tekst blev ikke returneret af serveren for dette element.",
   "export.note.mediaOmitted": "indlejrede medier udeladt for at passe i hukommelsen",
   "export.note.truncated": "afkortet ved 12 MB",

@@ -44,7 +44,7 @@
   "chart.mode.totalTitle": "Tăng trưởng tích lũy",
   "error.previewUnavailable": "Không có bản xem trước cho mục này.",
   "error.toolsUnavailable": "Định nghĩa công cụ chỉ khả dụng khi không gian làm việc của phiên được gắn kết.",
-  "error.upgradeServer": "Phân tích ngữ cảnh yêu cầu máy chủ OpenCode mới hơn. Hãy nâng cấp máy chủ và thử lại.",
+  "error.upgradeServer": "Phân tích ngữ cảnh yêu cầu máy chủ Lever mới hơn. Hãy nâng cấp máy chủ và thử lại.",
   "error.verbatimUnavailable": "Máy chủ không trả về văn bản nguyên văn cho mục này.",
   "export.note.mediaOmitted": "đã lược bỏ phương tiện nội tuyến để vừa bộ nhớ",
   "export.note.truncated": "đã cắt bớt ở 12 MB",
