@@ -16,38 +16,50 @@ Lever is [OpenCode](https://github.com/anomalyco/opencode) plus three things:
 Lever uses your subscriptions the supported way: through each provider's own CLI and its own login. It never takes
 a subscription token and calls a provider API with it.
 
-> **Status:** early (v0.1). It runs from source on macOS and Linux. There are no packaged releases yet.
+> **Status:** early. Lever has downloads for macOS, Windows and Linux on the
+> [Releases](https://github.com/yuric/lever/releases/latest) page.
 
 ## Install
 
-Packaged builds are for **macOS on Apple Silicon** (M1 or later, macOS 13 or later). On Linux or Windows,
-[run it from source](#run-it-from-source).
+Download the app for your computer from the [latest release](https://github.com/yuric/lever/releases/latest). Each
+download has the `lever` CLI inside, and the app starts its own server, so you need neither Bun nor Rust. Then install
+any of the agent CLIs you want to use: `claude`, `codex`, `gemini`, `grok`.
 
-1. Download `Lever-<version>-macos-arm64.zip` from [Releases](https://github.com/yuric/lever/releases), unzip it,
-   and move `Lever.app` to Applications.
-2. The app is not signed with an Apple Developer ID or notarized yet, so Gatekeeper blocks it the first time:
-   macOS says Apple "could not verify" Lever, or that it "can't be opened". Clear the quarantine flag your browser
-   put on it, once:
+| Your computer | Download |
+|---|---|
+| Mac with Apple silicon (M1 or later) | `Lever-<version>-mac-arm64.dmg` |
+| Mac with an Intel processor | `Lever-<version>-mac-x64.dmg` |
+| Windows PC | `Lever-<version>-windows-x64-setup.exe` |
+| Windows on Arm | `Lever-<version>-windows-arm64-setup.exe` |
+| Linux, x86-64 | `Lever-<version>-linux-x86_64.AppImage`, `-linux-amd64.deb` or `-linux-x86_64.rpm` |
+| Linux, Arm | `Lever-<version>-linux-arm64.AppImage`, `.deb` or `-linux-aarch64.rpm` |
 
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Lever.app
-   ```
+- **Mac (macOS 13 or later):** open the `.dmg` and drag Lever to Applications. Until a release is notarized by
+  Apple, macOS blocks it the first time. Then either clear the quarantine flag once:
 
-   Or try to open it, then choose **Open Anyway** in System Settings → Privacy & Security.
-3. Open Lever. The `lever` CLI is inside the app and the app starts its own server, so you need neither Bun nor
-   Rust. Install any of the agent CLIs you want to use: `claude`, `codex`, `gemini`, `grok`.
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Lever.app
+  ```
 
-The terminal CLI on its own is `lever-<version>-darwin-arm64.tar.gz` on the same page:
+  or open Lever, choose Done, and choose **Open Anyway** in System Settings → Privacy & Security.
+- **Windows:** run the setup `.exe`. It installs for your user only, with no administrator prompt, and adds Lever to
+  the Start menu. The installer is not signed yet, so SmartScreen warns the first time: choose **More info**, then
+  **Run anyway**.
+- **Linux:** install the `.deb` (`sudo apt install ./Lever-<version>-linux-amd64.deb`) or the `.rpm`
+  (`sudo dnf install ./Lever-<version>-linux-x86_64.rpm`), or make the AppImage executable and run it.
+
+The `lever-cli-*` files are the terminal CLI on its own, for servers and scripts. They are not the app. On a Mac or
+Linux:
 
 ```bash
-tar -xzf lever-<version>-darwin-arm64.tar.gz
+tar -xzf lever-cli-<version>-mac-arm64.tar.gz
 mkdir -p ~/.local/bin && mv lever ~/.local/bin/
-xattr -d com.apple.quarantine ~/.local/bin/lever 2>/dev/null || true
 lever --version
 ```
 
-`SHA256SUMS.txt` lists both files' checksums (`shasum -a 256 -c SHA256SUMS.txt`). The packaged CLI serves the API
-but not the browser UI. Sessions, the board and credentials live where a source build keeps them (see below).
+On a Mac, run `xattr -d com.apple.quarantine ~/.local/bin/lever` first if macOS blocks it. `SHA256SUMS.txt` lists
+every file's checksum (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`). The packaged CLI serves the API but not
+the browser UI. Sessions, the board and credentials live where a source build keeps them (see below).
 
 ## Run it from source
 
@@ -62,8 +74,8 @@ bun install
 ```
 
 Desktop app. This builds the native app (the first build takes a few minutes) and opens it with the board and
-credentials plugins loaded. `OPENCODE_DESKTOP_CLI_DEV` tells it to run the Lever server from this checkout, since
-there is no packaged `lever` binary yet:
+credentials plugins loaded. `OPENCODE_DESKTOP_CLI_DEV` tells it to run the Lever server from this checkout, rather
+than an installed `lever`:
 
 ```bash
 cd packages/desktop
@@ -78,7 +90,8 @@ bun run dev serve
 ```
 
 Lever keeps its own data, config and state under `lever` directories (for example `~/.local/share/lever`), separate
-from any OpenCode install, and its board and credentials under `~/.lever`. Self-update is off: update with `git pull`.
+from any OpenCode install, and its board and credentials under `~/.lever`. Self-update is off: download a newer
+release, or `git pull` in a source checkout.
 
 ## Using the board
 
