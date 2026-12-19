@@ -458,6 +458,10 @@ module.exports = plugin.defineWindow((ctx) => {
             task.spawn(async () => {
                 try {
                     const wn = getWhatsNew();
+                    if (!wn.CHANGELOG_URL) {
+                        dispatchWhatsNew({ type: "load.failed" });
+                        return;
+                    }
                     const res = await Http.FetchAsync({
                         url: wn.CHANGELOG_URL,
                         headers: { Accept: "application/json" },
