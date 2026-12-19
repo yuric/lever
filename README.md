@@ -1,116 +1,95 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# Lever
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+**An open-source AI coding IDE with a Kanban board, a git worktree per card, and every agent you pay for.**
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+Lever is [OpenCode](https://github.com/anomalyco/opencode) plus three things:
 
----
+- **A board.** To do, In progress, In review, Done. Each card gets its own git worktree and branch
+  (`lever/<id>-<slug>`), so agents work in parallel without stepping on each other.
+- **Connectors.** A card can be worked on by OpenCode's own agent, or by the official CLI of your choice:
+  Claude Code, Codex, Gemini CLI or Grok Build. Lever runs the real CLI headless in the card's worktree and
+  streams its log back to the card.
+- **Credentials.** Save as many logins per provider as you like, subscription or API key. Each one lives in its
+  own isolated config directory, so two Claude accounts or two ChatGPT accounts never clobber each other, or your
+  personal CLI login.
 
-### Installation
+Lever uses your subscriptions the supported way: through each provider's own CLI and its own login. It never takes
+a subscription token and calls a provider API with it.
+
+> **Status:** early (v0.1). It runs from source on macOS and Linux. There are no packaged releases yet.
+
+## Run it from source
+
+You need [Bun](https://bun.sh) **1.4.4** (the version in `package.json`), git, and for the desktop app a Rust
+toolchain (`rust-toolchain.toml` pins it). Install any of the agent CLIs you want to use: `claude`, `codex`,
+`gemini`, `grok`.
 
 ```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
-
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+git clone https://github.com/yuric/lever.git
+cd lever
+bun install
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
-
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
+Desktop app. This builds the native app (the first build takes a few minutes) and opens it with the board and
+credentials plugins loaded. `OPENCODE_DESKTOP_CLI_DEV` tells it to run the Lever server from this checkout, since
+there is no packaged `lever` binary yet:
 
 ```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+cd packages/desktop
+OPENCODE_DESKTOP_CLI_DEV="$(cd ../cli && pwd)" scripts/dev-fast.sh
 ```
 
-To build OpenCode (Rune) from source or try `dev` desktop builds, see [`packages/desktop`](./packages/desktop).
+Terminal UI, or a headless server for other clients:
 
-#### Installation Directory
+```bash
+bun run dev
+bun run dev serve
+```
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+Lever keeps its own data, config and state under `lever` directories (for example `~/.local/share/lever`), separate
+from any OpenCode install, and its board and credentials under `~/.lever`. Self-update is off: update with `git pull`.
 
-### Agents
+## Using the board
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
+1. Open a project folder (a git repository) in Lever.
+2. **Settings → Credentials → Add credential.** Pick a provider and kind. For a subscription, Lever shows a
+   one-line sign-in command such as `CLAUDE_CONFIG_DIR='/Users/you/.lever/credentials/cred_…' claude auth login --claudeai`.
+   Run it in your terminal, then press **Verify**.
+3. Open **Board** from the title bar. Add a card, pick an agent and a credential, press **Start**.
+   The card moves to In progress, its agent runs in a fresh worktree, and when it finishes the card moves to
+   In review with its log and diff.
+4. Send a follow-up, stop a run, open the worktree, or drag the card to Done.
 
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
+| Agent | Subscription | API key |
+|---|---|---|
+| OpenCode | uses OpenCode's providers | uses OpenCode's providers |
+| Claude Code | yes (`claude auth login`, or `claude setup-token` for headless use) | yes |
+| Codex | yes (`codex login`) | yes |
+| Gemini CLI | no: Google ended Gemini CLI subscriptions for individuals on 2026-06-18 | yes |
+| Grok Build | yes (`grok login --oauth`) | yes |
 
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
+**Agents on the board run with their CLI's auto-approve flag** inside the card's worktree, as
+[Vibe Kanban](https://github.com/BloopAI/vibe-kanban) does. A worktree is not a sandbox; see
+[SECURITY.md](SECURITY.md).
 
-Learn more about [agents](https://opencode.ai/docs/agents).
+## How it fits together
 
-### Documentation
+```
+packages/lever                  server plugin: board, worktrees, runs, connectors, credentials
+packages/desktop/plugins/lever  desktop UI: Board dialog and Settings → Credentials
+docs/lever/PRD.md               what this release does and the rules it keeps
+```
 
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
+Everything else is OpenCode, kept close to upstream so it can be merged regularly. The board, credentials and run
+logs live in `~/.lever` (override with `LEVER_HOME`).
 
-### Contributing
+Some OpenCode services are still reached under their own names, because they are OpenCode's to run: the models.dev
+catalog, OpenCode Zen and Go if you choose those providers, and the desktop's browser and office engine downloads.
 
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
+## Credits and license
 
-### Building on OpenCode
+Lever is licensed under the [Apache License 2.0](LICENSE). It is built on
+[OpenCode](https://github.com/anomalyco/opencode) (MIT, see [LICENSES/OpenCode-MIT.txt](LICENSES/OpenCode-MIT.txt))
+and adapts ideas from [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) (Apache-2.0). See [NOTICE](NOTICE).
 
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+Lever is not built by the OpenCode team and is not affiliated with OpenCode or Vibe Kanban.
