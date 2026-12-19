@@ -165,11 +165,11 @@ build signs and notarizes, and the release notes say so. A build with only some 
 other way's secrets:
 
 ```bash
-script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 you@example.com                # Apple ID
+script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 [you@example.com]              # Apple ID
 script/lever/set-macos-secrets.sh ~/Desktop/DeveloperID.p12 AuthKey_KEYID.p8 <issuer-id>   # API key
 ```
 
-It asks for the `.p12` password, and for the app-specific password with an Apple ID. It reads the team id from the
+It asks for the `.p12` password, and with an Apple ID for the email if it isn't given and an app-specific password. It reads the team id from the
 certificate. Before it sets anything, it checks three things:
 
 - the password opens the `.p12`, in a throwaway keychain that it deletes again;

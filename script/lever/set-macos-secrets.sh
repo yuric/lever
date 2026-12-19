@@ -2,11 +2,12 @@
 # Adds the repository secrets that turn on Developer ID signing and notarization for Lever's Mac builds, from files
 # on your Mac. Prints no secret.
 #
-#   script/lever/set-macos-secrets.sh <DeveloperID.p12> <apple-id>                          notarize with an Apple ID
+#   script/lever/set-macos-secrets.sh <DeveloperID.p12> [apple-id]                          notarize with an Apple ID
 #   script/lever/set-macos-secrets.sh <DeveloperID.p12> <AuthKey_KEYID.p8> <issuer-id>      or with an API key
 #
 #   DeveloperID.p12    the Developer ID Application certificate with its private key, exported from Keychain Access
-#   apple-id           your Apple Account's email; it asks for an app-specific password for it, which you make at
+#   apple-id           your Apple Account's email (asked for when left out); it asks for an app-specific password
+#                      for it, which you make at
 #                      account.apple.com → Sign-In and Security → App-Specific Passwords. The team id is the
 #                      certificate's.
 #   AuthKey_KEYID.p8   an App Store Connect API key, under the name Apple downloads it with (the key id is in it)
@@ -23,7 +24,8 @@ repo=${LEVER_REPO:-yuric/lever}
 fail() { echo "set-macos-secrets.sh: $*" >&2; exit 1; }
 
 case $# in
-  2) method=apple-id p12=$1 apple_id=$2
+  1 | 2) method=apple-id p12=$1 apple_id=${2:-}
+     [ -n "$apple_id" ] || read -r -p "Apple ID email: " apple_id
      [[ $apple_id =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || fail "$apple_id is not an email address" ;;
   3) method=key p12=$1 p8=$2 issuer=$3
      [ -s "$p8" ] || fail "no .p8 at $p8"
@@ -33,7 +35,7 @@ case $# in
      [[ $key_id =~ ^[A-Z0-9]{10}$ ]] || fail "keep the key's file name as Apple downloads it, AuthKey_<KEYID>.p8"
      [[ $issuer =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
        fail "the issuer id looks like 01234567-89ab-cdef-0123-456789abcdef" ;;
-  *) fail "usage: set-macos-secrets.sh <DeveloperID.p12> <apple-id> | <DeveloperID.p12> <AuthKey_KEYID.p8> <issuer-id>" ;;
+  *) fail "usage: set-macos-secrets.sh <DeveloperID.p12> [apple-id] | <DeveloperID.p12> <AuthKey_KEYID.p8> <issuer-id>" ;;
 esac
 [ -s "$p12" ] || fail "no .p12 at $p12"
 gh secret list --repo "$repo" > /dev/null || fail "gh can't read $repo's secrets; run gh auth login first"
