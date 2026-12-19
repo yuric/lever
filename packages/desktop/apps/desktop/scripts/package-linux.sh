@@ -344,7 +344,7 @@ Name: $slug
 Version: $pkg_version
 Release: 1
 Summary: $summary
-License: MIT
+License: Apache-2.0 AND MIT
 URL: $homepage
 Vendor: $vendor
 Packager: $maintainer
