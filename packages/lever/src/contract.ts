@@ -8,8 +8,13 @@
  *   paths.ts             — Lever's on-disk layout under LEVER_HOME
  *   credential/**        — credentials: engines, store, spawn env, verify, login command, delete
  *   connector/**         — one connector per outside CLI: argv, line parser, detect; plus the process runner
+ *   usage/**             — reads each subscription credential's usage limits through its own CLI, and each
+ *                          OpenRouter key's credits at OpenRouter's key endpoint
+ *   openrouter/**        — OpenRouter's key endpoint, and one OpenCode provider per OpenRouter credential
+ *   agent/**             — the board as MCP tools for agents: socket endpoint, MCP handler, per-CLI wiring, bridge
  *   board/**             — cards, worktrees, runs, the native OpenCode agent, RPC handlers
- *   index.ts             — the server plugin that wires board + credential + connector into RPC
+ *   index.ts             — the server plugin that wires board + credential + connector + usage + agent into RPC,
+ *                          and the OpenRouter providers into OpenCode
  */
 export * as Lever from "./contract.js"
 
@@ -19,7 +24,13 @@ import { optional } from "@opencode/schema/schema"
 
 // ─── Providers and credentials ──────────────────────────────────────────────────────────────────────────────────────
 
-export const Provider = Schema.Literals(["anthropic", "openai", "google", "xai"])
+/**
+ * `openrouter` has API keys only and no official CLI: an OpenRouter key runs Lever's own OpenCode agent, through an
+ * OpenCode provider Lever registers for that credential (`lever-<credential id>`), the way Leverage runs API tokens
+ * through OpenCode. Lever checks the key and reads its credit use at OpenRouter's key endpoint (`GET /api/v1/key`),
+ * which is made for API keys; a subscription token is never sent anywhere.
+ */
+export const Provider = Schema.Literals(["anthropic", "openai", "google", "xai", "openrouter"])
 export type Provider = typeof Provider.Type
 
 /** `subscription`: the provider's own CLI login (or a `claude setup-token`). `api_key`: a metered key. */
@@ -36,7 +47,9 @@ export type CredentialStatus = typeof CredentialStatus.Type
  *   auth_failed   — a stored login or key exists and the provider rejected it
  *   wrong_auth    — something answered, but not this credential (an inherited key, another account's login)
  *   unavailable   — could not find out (CLI missing, timeout, offline, unparseable output, locked keychain)
- *   unsupported   — this provider/kind has no CLI login (google subscription)
+ *   unsupported   — this provider/kind has no CLI login Lever can check
+ *
+ * A google subscription signs in through Google's Antigravity CLI (`agy`); a google API key runs the Gemini CLI.
  */
 export const VerifyReason = Schema.Literals(["not_logged_in", "auth_failed", "wrong_auth", "unavailable", "unsupported"])
 export type VerifyReason = typeof VerifyReason.Type
@@ -69,19 +82,71 @@ export type LoginCommand = typeof LoginCommand.Type
 
 // ─── Connectors (outside CLIs) and runs ─────────────────────────────────────────────────────────────────────────────
 
-/** `opencode` is Lever's own built-in agent (an OpenCode session in the card's worktree), not a subprocess. */
-export const ConnectorId = Schema.Literals(["opencode", "claude-code", "codex", "gemini", "grok"])
+// ─── Usage (subscription limits, read through each provider's own CLI) ──────────────────────────────────────────────
+
+/** Which limit a figure belongs to. `per_model` rows sit under the main windows; `spend` is pay-as-you-go on top. */
+export const UsageWindow = Schema.Literals(["five_hour", "weekly", "monthly", "per_model", "spend", "other"])
+export type UsageWindow = typeof UsageWindow.Type
+
+export const UsageLimit = Schema.Struct({
+  label: Schema.String, // "5-hour session", "Weekly", "Claude Opus", "Extra usage", "On-demand spend"
+  window: UsageWindow,
+  /** Share of the limit used, 0..100, rounded to 0.1. Only what the provider reported; never estimated. */
+  percent: Schema.Number,
+  resetsAt: optional(Schema.Number), // epoch ms
+})
+export type UsageLimit = typeof UsageLimit.Type
+
+/** A number that is not a share of a limit: "Lifetime tokens" → "12.3M", "Credits remaining" → "$4.20". */
+export const UsageFigure = Schema.Struct({ label: Schema.String, value: Schema.String })
+export type UsageFigure = typeof UsageFigure.Type
+
+/**
+ *   ok          — the CLI answered with figures (`limits` may still be empty when the plan has none)
+ *   signed_out  — the CLI says nothing is signed in to this credential's config dir
+ *   unavailable — could not find out (CLI missing, timeout, unparseable answer); never blanks other credentials
+ *   unsupported — nothing to read: API keys are billed per token and publish no limit windows (OpenRouter keys are
+ *                 the exception: their key endpoint reports credits used against the key's own limit)
+ */
+export const UsageState = Schema.Literals(["ok", "signed_out", "unavailable", "unsupported"])
+export type UsageState = typeof UsageState.Type
+
+export const CredentialUsage = Schema.Struct({
+  credentialId: Schema.String,
+  state: UsageState,
+  readAt: Schema.Number, // epoch ms
+  plan: optional(Schema.String), // "Max", "Pro", "Plus", "SuperGrok", as the CLI names it
+  accountEmail: optional(Schema.String),
+  /** Main windows first (weekly, five_hour, monthly), then spend/other, then per_model rows. */
+  limits: Schema.Array(UsageLimit),
+  figures: Schema.Array(UsageFigure),
+  /** Why it is signed_out / unavailable / unsupported, in a sentence for the page. Never contains a secret. */
+  detail: optional(Schema.String),
+  toolVersion: optional(Schema.String), // "claude 2.1.325"
+})
+export type CredentialUsage = typeof CredentialUsage.Type
+
+// ─── Connectors (outside CLIs) and runs ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * `opencode` is Lever's own built-in agent (an OpenCode session in the card's worktree), not a subprocess.
+ * `gemini` runs a google API key through the Gemini CLI; `antigravity` runs a google subscription through `agy`.
+ */
+export const ConnectorId = Schema.Literals(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
 export type ConnectorId = typeof ConnectorId.Type
 export type CliConnectorId = Exclude<ConnectorId, "opencode">
 
 export const ConnectorInfo = Schema.Struct({
   id: ConnectorId,
-  label: Schema.String, // "Claude Code", "Codex", "Gemini CLI", "Grok Build", "OpenCode"
-  provider: optional(Provider), // absent for opencode
+  label: Schema.String, // "Claude Code", "Codex", "Gemini CLI", "Antigravity", "Grok Build", "OpenCode"
+  provider: optional(Provider), // opencode: "openrouter", the only provider whose credentials it can run on
   installed: Schema.Boolean,
   version: optional(Schema.String),
   path: optional(Schema.String),
-  /** Credential kinds this connector can run under. Empty for opencode, which uses OpenCode's own providers. */
+  /**
+   * Credential kinds this connector can run under. opencode: `["api_key"]`, but a credential is optional there:
+   * without one it uses OpenCode's own providers.
+   */
   kinds: Schema.Array(CredentialKind),
 })
 export type ConnectorInfo = typeof ConnectorInfo.Type
@@ -149,8 +214,13 @@ export type CardStatus = typeof CardStatus.Type
 
 export const AgentChoice = Schema.Struct({
   connector: ConnectorId,
-  /** Required for every connector except `opencode`. Must match the connector's provider. */
+  /**
+   * Required for every connector except `opencode`. Must match the connector's provider. For `opencode` it is optional:
+   * an OpenRouter credential makes the card run on that key, and then `model` is required and is an OpenRouter model
+   * id such as `anthropic/claude-sonnet-4.5`.
+   */
   credentialId: optional(Schema.String),
+  /** The CLI's own model name, or for `opencode` without a credential an OpenCode `provider/model`. */
   model: optional(Schema.String),
 })
 export type AgentChoice = typeof AgentChoice.Type
@@ -240,6 +310,16 @@ export const Definition = Rpc.define({
       output: Schema.Struct({ deleted: Schema.Boolean, keptDir: optional(Schema.String) }),
       errors,
     },
+    /**
+     * The latest usage reading of each credential (all when `ids` is absent). Without `refresh` it answers from the
+     * stored readings at once and re-reads, in the background, every one that is missing or older than 9 minutes; a
+     * `changed` event with scope `credentials` follows when those finish. With `refresh` it reads the given ones now.
+     */
+    "credentials.usage": {
+      input: Schema.Struct({ ids: optional(Schema.Array(Schema.String)), refresh: optional(Schema.Boolean) }),
+      output: Schema.Struct({ usage: Schema.Array(CredentialUsage) }),
+      errors,
+    },
 
     // Board
     "board.get": { input: Schema.Struct({}), output: Schema.Struct({ board: Board }), errors },
@@ -325,6 +405,7 @@ export interface CredentialService {
   /**
    * The full environment a CLI needs to run as this credential and nobody else: pins the config dir, scrubs every
    * inherited variable that could outrank it, then sets the credential's own secret. Verify and runs share it.
+   * For an OpenRouter credential, which runs no CLI, it is just `{ OPENROUTER_API_KEY }`.
    */
   spawnEnv(id: string): Promise<SpawnEnv>
 }
@@ -335,6 +416,31 @@ export interface StartInput {
   env: SpawnEnv // from CredentialService.spawnEnv, merged over process.env by the runner
   resumeSessionId?: string // a previous run's agentSessionId
   model?: string
+  /** Lever's board tools for this run. Connectors that take MCP servers on the command line add them from here. */
+  mcp?: McpServer
+}
+
+/**
+ * Lever's board as a stdio MCP server (`lever board mcp`), the same for every run. The server finds the board and the
+ * caller's card from its working directory, so nothing here is per run except `configFile`.
+ */
+export interface McpServer {
+  readonly name: "lever"
+  /** Absolute path of the executable: the running lever CLI (in dev, the runtime that runs its entry script). */
+  readonly command: string
+  /** Ends in `board mcp --home <LEVER_HOME>`; the bridge finds the server's socket from `<home>/agent/agent.json`. */
+  readonly args: readonly string[]
+  /** Static values only, never a credential's secret. Empty today: everything the bridge needs is in `args`. */
+  readonly env: Readonly<Record<string, string>>
+  /** Claude Code: a 0600 `{"mcpServers":{"lever":{...}}}` file written for this run, passed with `--mcp-config`. */
+  readonly configFile?: string
+}
+
+export interface UsageService {
+  /** Stored readings of existing credentials; starts a background re-read of every missing or stale (>9 min) one. */
+  list(ids?: readonly string[]): Promise<CredentialUsage[]>
+  /** Reads now (at most 4 at a time, 15 s each), stores and returns the readings. */
+  refresh(ids?: readonly string[]): Promise<CredentialUsage[]>
 }
 
 /** Per-line parser state a connector may keep between lines of one run (tool ids, partial text). */
@@ -352,6 +458,14 @@ export interface Connector {
   parse(line: string, state: ParseState): RunEvent[]
   /** Resolves the binary (PATH first, then common install dirs) and its version, without side effects. */
   detect(): Promise<{ installed: boolean; path?: string; version?: string }>
+  /**
+   * How this CLI is given Lever's board tools. A CLI that takes MCP servers on its command line (Claude Code, Codex)
+   * leaves this out and adds them in `argv` when `input.mcp` is set. A CLI that only reads them from its own config
+   * (Gemini CLI, Antigravity, Grok Build) returns the argv of its own `mcp add` for a user-scope server named
+   * `lever`; the board runs it once per credential (per server lifetime) under that credential's env, before the
+   * credential's first run, so it lands in the credential's own config dir and nowhere else.
+   */
+  mcpRegister?(server: McpServer): string[]
 }
 
 export interface RunHandle {
@@ -364,7 +478,7 @@ export interface RunHandle {
 }
 
 export interface ConnectorService {
-  list(): Promise<ConnectorInfo[]> // the four CLI connectors; board adds `opencode`
+  list(): Promise<ConnectorInfo[]> // the CLI connectors; board adds `opencode`
   get(id: CliConnectorId): Connector
   start(id: CliConnectorId, input: StartInput): Promise<RunHandle>
 }

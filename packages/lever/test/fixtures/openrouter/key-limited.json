@@ -1,0 +1,21 @@
+{
+  "shows": "A key with a $100 limit that never resets, $12.50 used (ported from Leverage's usage-ok stand-in)",
+  "status": 200,
+  "body": {
+    "data": {
+      "label": "sk-or-v1-0a1...f9e",
+      "limit": 100,
+      "limit_remaining": 87.5,
+      "limit_reset": null,
+      "include_byok_in_limit": false,
+      "usage": 12.5,
+      "usage_daily": 0,
+      "usage_weekly": 3.25,
+      "usage_monthly": 12.5,
+      "byok_usage": 0,
+      "is_free_tier": false,
+      "is_management_key": false,
+      "expires_at": null
+    }
+  }
+}

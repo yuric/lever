@@ -60,7 +60,8 @@ describe("credential store", () => {
 
   test("refuses what cannot work", async () => {
     const s = service()
-    await rejects(s.create({ provider: "google", kind: "subscription", label: "g" }), "invalid", /2026-06-18/)
+    // agy signs in through the browser; there is no token to hand it.
+    await rejects(s.create({ provider: "google", kind: "subscription", label: "g", secret: KEY }), "invalid", /take no secret/)
     await rejects(s.create({ provider: "openai", kind: "api_key", label: "k" }), "invalid")
     await rejects(s.create({ provider: "openai", kind: "api_key", label: "k", secret: "   " }), "invalid")
     await rejects(s.create({ provider: "openai", kind: "subscription", label: "k", secret: KEY }), "invalid")
@@ -123,13 +124,30 @@ describe("login command", () => {
     expect(login.note).toContain(`CLAUDE_CONFIG_DIR='`)
   })
 
+  test("agy: HOME is the credential's dir and the login goes to a file there, in a real shell", async () => {
+    const s = service()
+    const c = (await s.create({ provider: "google", kind: "subscription", label: "a" })).credential
+    const login = await s.login(c.id)
+    const bin = path.join(state.home, "bin-agy")
+    await fs.mkdir(bin)
+    await Bun.write(path.join(bin, "agy"), `#!/bin/sh\nprintf '%s\\n' "$HOME" "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" "\${BROWSER-unset}" "$@"\n`)
+    await fs.chmod(path.join(bin, "agy"), 0o755)
+    const proc = Bun.spawn(["/bin/bash", "-c", login.command], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: "/Users/someone" }, stdout: "pipe" })
+    // The user's own browser stays: BROWSER=false is for runs and verify only.
+    expect((await new Response(proc.stdout).text()).split("\n")).toEqual([c.configDir, "1", "unset", "login", ""])
+    expect(login.note).toContain("agy login --no-browser")
+    expect(login.note).toContain("AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1")
+  })
+
   test("one command per provider, the dir always single-quoted", async () => {
     const s = service()
     const codex = (await s.create({ provider: "openai", kind: "subscription", label: "c" })).credential
     const grok = (await s.create({ provider: "xai", kind: "subscription", label: "g" })).credential
+    const agy = (await s.create({ provider: "google", kind: "subscription", label: "a" })).credential
     const quoted = (dir: string) => `'${dir.replaceAll("'", `'\\''`)}'`
     expect((await s.login(codex.id)).command).toBe(`CODEX_HOME=${quoted(codex.configDir)} codex login`)
     expect((await s.login(grok.id)).command).toBe(`GROK_HOME=${quoted(grok.configDir)} grok login --oauth`)
+    expect((await s.login(agy.id)).command).toBe(`HOME=${quoted(agy.configDir)} AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login`)
   })
 
   test("a known account email pre-fills the Claude login page", async () => {

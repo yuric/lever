@@ -32,14 +32,26 @@ mkdir -p "$project"
 git -C "$project" init -q -b main
 git -C "$project" -c user.name=Lever -c user.email=lever@example.invalid commit -q --allow-empty -m init
 
+descendants() { local pid; for pid in $(pgrep -P "$1" || true); do echo "$pid"; descendants "$pid"; done; }
 app_pid=
 cleanup() {
+  set +e # best effort: one failed step must not leave the rest undone
   [ -z "$app_pid" ] || kill "$app_pid" 2>/dev/null || true
-  # The background service outlives the app by design: stop it, then anything still running from this home.
+  # The background service outlives the app by design, and its connector probes (`gemini --version`, in the
+  # throwaway HOME) can outlive the service and write into the home after it is removed. Note the whole
+  # tree, stop the service, then end what is left of it.
+  tree=$(for pid in $(pgrep -f -- "$work/" || true); do echo "$pid"; descendants "$pid"; done)
   staged=$(find "$support" -path '*/cli/*/lever-cli' -type f 2>/dev/null | head -1)
-  [ -z "$staged" ] || "${isolated[@]}" "$staged" service stop > /dev/null 2>&1 || true
-  for pid in $(pgrep -f -- "$work/" || true); do kill "$pid" 2>/dev/null || true; done
-  cp "$snaps"/*.png "$OUT"/ 2>/dev/null || true
+  [ -z "$staged" ] || "${isolated[@]}" "$staged" service stop > /dev/null 2>&1
+  for pid in $tree; do kill "$pid" 2>/dev/null; done
+  alive=
+  for _ in $(seq 1 20); do
+    alive=$(for pid in $tree; do kill -0 "$pid" 2>/dev/null && echo "$pid"; done)
+    [ -z "$alive" ] && break
+    sleep 0.5
+  done
+  for pid in $alive; do kill -9 "$pid" 2>/dev/null; done
+  cp "$snaps"/*.png "$OUT"/ 2>/dev/null
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -123,7 +135,7 @@ for _ in range(10):
     rpc("input", {"event": {"type": "wheel", "x": nav[0] + nav[2] / 2, "y": nav[1] + nav[3] / 2, "dy": -200}})
     time.sleep(0.3)
 rpc("input", {"event": {"type": "tap", "key": "settings-nav-lever.credentials"}})
-if not wait_text("No credentials yet", 30):
+if not wait_text("No logins yet", 30):
     fail("Settings → Credentials did not load", "credentials-failed.png")
 rpc("snap", {"path": f"{out}/credentials.png"})
 print("credentials: loaded (empty list from the server)")

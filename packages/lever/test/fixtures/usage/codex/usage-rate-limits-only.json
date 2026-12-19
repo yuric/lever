@@ -1,0 +1,80 @@
+{
+  "meta": {
+    "provider": "codex",
+    "tool": "codex",
+    "tool_version": "0.174.0",
+    "date": "2026-12-09",
+    "basis": "made_from_recorded",
+    "kind": "usage",
+    "command": [
+      "app-server"
+    ],
+    "shows": "Rate limits succeed when account/usage/read returns an RPC error",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "5-hour window",
+          "kind": "limit",
+          "window": "five_hour",
+          "percent_used": 30,
+          "reset_at": "2026-01-01T05:00:00Z",
+          "value": null
+        },
+        {
+          "label": "Weekly window",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": 12,
+          "reset_at": "2026-01-08T00:00:00Z",
+          "value": null
+        }
+      ],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-c0d000000002"
+  },
+  "session": {
+    "initialize": {
+      "result": {
+        "codexHome": "<scrubbed>",
+        "userAgent": "codex-standin LVRG-REPLY-c0d000000002",
+        "platformFamily": "unix",
+        "platformOs": "macos"
+      }
+    },
+    "account/read": {
+      "result": {
+        "account": {
+          "type": "chatgpt",
+          "email": "<scrubbed>",
+          "planType": "<scrubbed>"
+        },
+        "requiresOpenaiAuth": true,
+        "userId": null
+      }
+    },
+    "account/rateLimits/read": {
+      "result": {
+        "rateLimits": {
+          "primary": {
+            "windowDurationMins": 300,
+            "usedPercent": 30,
+            "resetsAt": 1767243600
+          },
+          "secondary": {
+            "windowDurationMins": 10080,
+            "usedPercent": 12,
+            "resetsAt": 1767830400
+          }
+        }
+      }
+    },
+    "account/usage/read": {
+      "error": {
+        "code": -32601,
+        "message": "Method not available"
+      }
+    }
+  }
+}

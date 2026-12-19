@@ -1,0 +1,52 @@
+{
+  "shows": "A key with a $5 daily limit, $1.75 of it used today, its key_limit budget naming the next reset",
+  "status": 200,
+  "body": {
+    "data": {
+      "label": "sk-or-v1-0a1...f9e",
+      "limit": 5,
+      "limit_remaining": 3.25,
+      "limit_reset": "daily",
+      "include_byok_in_limit": false,
+      "usage": 41.2,
+      "usage_daily": 1.75,
+      "usage_weekly": 9.5,
+      "usage_monthly": 41.2,
+      "is_free_tier": false,
+      "is_management_key": false,
+      "budgets": [
+        {
+          "scope": "workspace",
+          "budget_id": "bud_workspace",
+          "limit_usd": 500,
+          "spend_usd": 41.2,
+          "remaining_usd": 458.8,
+          "reset_interval": "monthly",
+          "resets_at": "2027-01-01T00:00:00Z",
+          "include_byok": false
+        },
+        {
+          "scope": "key_limit",
+          "budget_id": "bud_key",
+          "limit_usd": 5,
+          "spend_usd": 1.75,
+          "remaining_usd": 3.25,
+          "reset_interval": "daily",
+          "resets_at": "2026-12-20T00:00:00Z",
+          "include_byok": false
+        }
+      ],
+      "effective_budget": {
+        "scope": "key_limit",
+        "budget_id": "bud_key",
+        "limit_usd": 5,
+        "spend_usd": 1.75,
+        "remaining_usd": 3.25,
+        "reset_interval": "daily",
+        "resets_at": "2026-12-20T00:00:00Z",
+        "include_byok": false
+      },
+      "expires_at": null
+    }
+  }
+}

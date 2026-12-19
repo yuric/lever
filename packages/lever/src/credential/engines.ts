@@ -1,21 +1,17 @@
 /**
- * One entry per provider: which CLI answers for it, which variable pins its config dir, which variable carries a
- * key, and every inherited variable that could make the CLI answer as somebody else.
+ * One entry per provider and kind: which CLI answers for it, which variable pins its config dir, which variable
+ * carries a key, and every inherited variable that could make the CLI answer as somebody else.
  *
- * Measured on macOS against claude 2.1.325, codex-cli 0.169.0, gemini 0.68.0 and grok 1.0.106, always with an
- * empty temp config dir and, where a key was needed, the fake key `sk-lever-fake-not-a-key`. The scrub lists start
- * from measurements on older CLI versions; additions are marked with how they were found.
+ * Measured on macOS against claude 2.1.325, codex-cli 0.169.0, gemini 0.68.0, grok 1.0.106 and agy 1.6.1, always
+ * with an empty temp config dir and, where a key was needed, the fake key `sk-lever-fake-not-a-key`. The scrub lists
+ * start from measurements on older CLI versions; additions are marked with how they were found. Antigravity's
+ * isolation follows Leverage's measured handling of agy. Adapted from Leverage (MIT).
  */
-import type { Provider } from "../contract.js"
+import { LeverError, type CredentialKind, type Provider } from "../contract.js"
 
 export const STATUS_TIMEOUT_MS = 15_000
 export const PROBE_TIMEOUT_MS = 30_000
 export const PROBE_PROMPT = "Reply with the single word OK."
-
-export const GOOGLE_SUBSCRIPTION_ENDED =
-  "Google ended Gemini CLI subscriptions for individuals on 2026-06-18 (Gemini Code Assist for individuals, " +
-  "Google AI Pro and Ultra alike), so a signed-in Gemini CLI fails every request. Add a Gemini API key " +
-  "credential instead; keys from https://aistudio.google.com/apikey are billed per token."
 
 export type Engine = {
   bin: string
@@ -26,14 +22,27 @@ export type Engine = {
   apiKeyVar: string
   /** Anthropic only: a `claude setup-token` token stored on a subscription. */
   tokenVar?: string
-  /** Absent: this provider has no subscription sign-in Lever can use. */
+  /** Set wherever the CLI runs as the credential, the login command the user pastes included. */
+  setEnv?: Record<string, string>
+  /** Set on runs and verify only, never on the login command: the user's own sign-in needs their browser. */
+  runEnv?: Record<string, string>
+  /** Absent: this engine runs API keys only. */
   login?: string[]
   status?: string[]
   probe: string[]
   scrub: string[]
 }
 
-export const engines: Record<Provider, Engine> = {
+/** The providers that run an official CLI. OpenRouter runs none: its key runs Lever's own OpenCode agent. */
+export type CliProvider = Exclude<Provider, "openrouter">
+
+/** The engine a credential runs on: a google subscription signs in through Antigravity, a google key runs Gemini CLI. */
+export function engineFor(provider: Provider, kind: CredentialKind) {
+  if (provider === "openrouter") throw new LeverError("invalid", "OpenRouter runs no CLI; its key runs Lever's own OpenCode agent")
+  return provider === "google" && kind === "subscription" ? antigravity : engines[provider]
+}
+
+export const engines: Record<CliProvider, Engine> = {
   anthropic: {
     bin: "claude",
     configDirVar: "CLAUDE_CONFIG_DIR",
@@ -106,6 +115,8 @@ export const engines: Record<Provider, Engine> = {
     ],
   },
   google: {
+    // API keys only. Google ended Gemini CLI subscriptions for individuals on 2026-06-18 (Gemini Code Assist for
+    // individuals, Google AI Pro and Ultra alike); a google subscription runs `agy` instead (antigravity below).
     bin: "gemini",
     // GEMINI_CLI_HOME replaces the home dir itself; the config lives in $GEMINI_CLI_HOME/.gemini (0.68.0 names that
     // path in its "Please set an Auth method" error). Pinning it is what makes a key work at all: measured on older versions,
@@ -153,4 +164,75 @@ export const engines: Record<Provider, Engine> = {
       "GROK_CLI_CHAT_PROXY_BASE_URL",
     ],
   },
+}
+
+/**
+ * Google's Antigravity CLI, for google subscriptions. agy has no config-dir variable: it keeps everything under
+ * $HOME/.gemini (`config/` and `antigravity-cli/`), so HOME itself is pinned to the credential's dir. Measured on
+ * 1.6.1 with an empty HOME: nothing was written outside it, and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and
+ * XDG_STATE_HOME pointed elsewhere stayed empty (Leverage measured the same on 1.5.28). Neither the user's own home
+ * nor ~/.gemini may ever be pinned: that is where their personal Antigravity login lives.
+ */
+export const antigravity: Engine = {
+  bin: "agy",
+  configDirVar: "HOME",
+  defaultDirs: ["", ".gemini"],
+  // agy reads it in its own API-key mode (measured below). Lever never sets it here: google keys run Gemini CLI.
+  apiKeyVar: "GEMINI_API_KEY",
+  // Measured on 1.6.1: agy logs "Using file-based token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set".
+  // Leverage records the file under <HOME>/.gemini/antigravity-cli, and the macOS Keychain as where it goes without
+  // the flag: a store per user, not per HOME, so not this credential's alone.
+  setEnv: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
+  // As Leverage does for its background agy reads, so nothing a run starts opens a sign-in page. Measured on 1.6.1:
+  // a signed-out `-p` did not call $BROWSER itself; it printed the sign-in URL and waited 60s for a pasted code.
+  runEnv: { BROWSER: "false" },
+  login: ["login"],
+  // "Check current authentication status and exit (0 if signed in, 1 otherwise)", per `agy login --help`.
+  status: ["login", "--status"],
+  // `--print=` keeps the prompt bound to the flag. JSON is one object: status, response, error (as Leverage reads it).
+  probe: [`--print=${PROBE_PROMPT}`, "--output-format", "json"],
+  scrub: [
+    // Measured on 1.6.1: with GEMINI_API_KEY set and settings `modelProvider: "gemini"`, `agy login --status` says
+    // "Signed in via Gemini API key (GEMINI_API_KEY)." and a run goes to GOOGLE_GEMINI_BASE_URL with that key.
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_GEMINI_BASE_URL",
+    // Measured on 1.6.1: an inherited AGY_ADC_AUTH switches `agy login --status` to gcloud's Application Default
+    // Credentials ("... run 'gcloud auth application-default login' or unset AGY_ADC_AUTH"), another identity.
+    "AGY_ADC_AUTH",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "CLOUDSDK_CONFIG",
+    // Read from 1.6.1's own strings (not each measured): sign-in, endpoint and model-gateway overrides.
+    "AGY_CDE_SEAMLESS_AUTH",
+    "AGY_CDE_ENTERPRISE_AUTH",
+    "AGY_CLI_TOKEN_SEEDED",
+    "AGY_LLM_GATEWAY_URL",
+    "AGY_LLM_GATEWAY_API_KEY",
+    "AGY_LLM_GATEWAY_HEADERS",
+    "AGY_LLM_GATEWAY_PROXY_URL",
+    "CLOUD_CODE_URL",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+    "GOOGLE_GENAI_USE_ENTERPRISE",
+    // Read from 1.6.1's bundled docs: an agy session gives its agent's shell these, so a Lever started from inside
+    // one would hand the parent's language server, CSRF token and conversation to this credential's runs.
+    "ANTIGRAVITY_LS_ADDRESS",
+    "ANTIGRAVITY_CSRF_TOKEN",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "ANTIGRAVITY_PROJECT_ID",
+    "ANTIGRAVITY_PLUGIN_CLI_TOKEN",
+  ],
+}
+
+/**
+ * Pinning HOME also moves every other tool's config for the agent's own commands (git commit, npm, cargo, gh,
+ * docker in the card's worktree). Each of these points back at where the tool looks under the real home: Leverage's
+ * list (its agy harness `account_home_passthrough`). GIT_CONFIG_GLOBAL is chosen separately: it names one file.
+ */
+export const HOME_PASSTHROUGH: Record<string, string> = {
+  CARGO_HOME: ".cargo",
+  RUSTUP_HOME: ".rustup",
+  GOPATH: "go",
+  NPM_CONFIG_USERCONFIG: ".npmrc",
+  DOCKER_CONFIG: ".docker",
+  XDG_CACHE_HOME: ".cache",
 }

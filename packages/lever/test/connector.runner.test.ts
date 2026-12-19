@@ -181,9 +181,9 @@ describe("runner", () => {
 })
 
 describe("service", () => {
-  test("list reports the four CLI connectors and never throws", async () => {
+  test("list reports the CLI connectors and never throws", async () => {
     const list = await makeConnectorService().list()
-    expect(list.map((c) => c.id)).toEqual(["claude-code", "codex", "gemini", "grok"])
+    expect(list.map((c) => c.id)).toEqual(["claude-code", "codex", "gemini", "antigravity", "grok"])
     expect(list.find((c) => c.id === "gemini")?.kinds).toEqual(["api_key"])
     list.forEach((c) => expect(c.installed ? typeof c.path : c.path).toBe(c.installed ? "string" : undefined))
   })

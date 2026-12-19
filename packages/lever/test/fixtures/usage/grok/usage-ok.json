@@ -1,0 +1,87 @@
+{
+  "meta": {
+    "provider": "grok",
+    "tool": "grok",
+    "tool_version": "1.0.106",
+    "date": "2026-12-09",
+    "basis": "made_from_recorded",
+    "kind": "usage",
+    "command": [
+      "agent",
+      "stdio"
+    ],
+    "shows": "Grok Build weekly billing period with reset time, tier, and zero on-demand/prepaid balances",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "Weekly limit",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": null,
+          "reset_at": "2026-12-14T10:30:34.740197Z",
+          "value": "<scrubbed>"
+        }
+      ],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-604000000001"
+  },
+  "session": {
+    "initialize": {
+      "result": {
+        "protocolVersion": 1,
+        "agentInfo": {
+          "name": "grok-build",
+          "version": "1.0.106 LVRG-REPLY-604000000001"
+        },
+        "authMethods": [
+          {
+            "id": "<scrubbed>",
+            "name": "<scrubbed>",
+            "description": "<scrubbed>"
+          },
+          {
+            "id": "<scrubbed>",
+            "name": "<scrubbed>",
+            "description": "<scrubbed>"
+          }
+        ],
+        "_meta": {
+          "defaultAuthMethodId": "<scrubbed>",
+          "grokShell": true
+        }
+      }
+    },
+    "_x.ai/auth/info": {
+      "result": {
+        "email": "<scrubbed>"
+      }
+    },
+    "_x.ai/billing": {
+      "result": {
+        "config": {
+          "currentPeriod": {
+            "type": "USAGE_PERIOD_TYPE_WEEKLY",
+            "start": "2026-12-07T10:30:34.740197+00:00",
+            "end": "2026-12-14T10:30:34.740197+00:00"
+          },
+          "onDemandCap": {
+            "val": 0
+          },
+          "onDemandUsed": {
+            "val": 0
+          },
+          "prepaidBalance": {
+            "val": 0
+          },
+          "isUnifiedBillingUser": true,
+          "billingPeriodStart": "2026-12-07T10:30:34.740197+00:00",
+          "billingPeriodEnd": "2026-12-14T10:30:34.740197+00:00"
+        },
+        "subscription_tier": "<scrubbed>"
+      }
+    }
+  },
+  "marker": "LVRG-REPLY-604000000001"
+}

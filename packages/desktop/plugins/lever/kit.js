@@ -8,16 +8,19 @@ const CONNECTOR_LABELS = Object.freeze({
     "claude-code": "Claude Code",
     codex: "Codex",
     gemini: "Gemini CLI",
+    antigravity: "Antigravity",
     grok: "Grok Build",
 });
 
 const PROVIDER_LABELS = Object.freeze({
     anthropic: "Anthropic (Claude)",
     openai: "OpenAI (Codex)",
-    google: "Google (Gemini)",
+    google: "Google (Gemini, Antigravity)",
     xai: "xAI (Grok)",
+    openrouter: "OpenRouter (OpenCode)",
 });
 
+// The short names that head a provider's group on the Credentials page.
 const KIND_LABELS = Object.freeze({ subscription: "Subscription", api_key: "API key" });
 
 const T = Object.freeze({
@@ -42,7 +45,9 @@ function agentLabel(agent, credentials) {
     let text = connectorLabel(agent.connector);
     if (agent.credentialId) {
         const found = (credentials || []).find((c) => c.id === agent.credentialId);
-        text += ` · ${found ? found.label : "credential"}`;
+        // An OpenCode card's credential is an OpenRouter key: say so, since OpenCode alone names no provider.
+        const name = found ? found.label : "credential";
+        text += ` · ${agent.connector === "opencode" && found && !/openrouter/i.test(name) ? `OpenRouter ${name}` : name}`;
     }
     return text;
 }
@@ -107,16 +112,6 @@ function runVariant(state) {
     return "neutral";
 }
 
-function statusVariant(status) {
-    if (status === "active") {
-        return "success";
-    }
-    if (status === "expired") {
-        return "danger";
-    }
-    return "neutral";
-}
-
 module.exports = {
     CONNECTOR_LABELS,
     PROVIDER_LABELS,
@@ -128,5 +123,4 @@ module.exports = {
     banner,
     field,
     runVariant,
-    statusVariant,
 };

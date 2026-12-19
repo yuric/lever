@@ -123,10 +123,12 @@ const connectorInfo: Record<CliConnectorId, { label: string; provider: Provider;
   "claude-code": { label: "Claude Code", provider: "anthropic", kinds: ["subscription", "api_key"] },
   codex: { label: "Codex", provider: "openai", kinds: ["subscription", "api_key"] },
   gemini: { label: "Gemini CLI", provider: "google", kinds: ["api_key"] },
+  antigravity: { label: "Antigravity", provider: "google", kinds: ["subscription"] },
   grok: { label: "Grok Build", provider: "xai", kinds: ["subscription", "api_key"] },
 }
 
-export function fakeConnectors() {
+/** `hooks` adds per-connector extras, such as an `mcpRegister`, to the fake connectors `get` returns. */
+export function fakeConnectors(hooks: Partial<Record<CliConnectorId, Pick<Connector, "mcpRegister">>> = {}) {
   const runs: ReturnType<typeof controllableRun>[] = []
   const service: ConnectorService = {
     list: async () =>
@@ -144,6 +146,7 @@ export function fakeConnectors() {
       argv: () => [],
       parse: () => [],
       detect: async () => ({ installed: true }),
+      ...hooks[id],
     }),
     start: async (_id, input) => {
       const started = controllableRun(input)

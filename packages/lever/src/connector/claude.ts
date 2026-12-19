@@ -26,6 +26,9 @@ export const claude: Connector = {
     "--dangerously-skip-permissions",
     ...withModel(input.model),
     ...(input.resumeSessionId ? ["--resume", input.resumeSessionId] : []),
+    // Right before `--`: the option takes several files and would swallow a following argument. Not
+    // `--strict-mcp-config`, so the user's own MCP servers stay available too.
+    ...(input.mcp?.configFile ? ["--mcp-config", input.mcp.configFile] : []),
     "--", // the prompt may start with `-`
     input.prompt,
   ],

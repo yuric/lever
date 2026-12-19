@@ -1,7 +1,8 @@
 /**
  * Credentials: several per provider, each isolated in its own config dir under LEVER_HOME. Metadata lives in
  * credentials.json; a key or setup-token lives in the dir's `.lever-secret` (0600) and never leaves this module
- * except inside a child process environment.
+ * except inside a child process environment, or for an OpenRouter key, in the request to OpenRouter's key endpoint
+ * and the OpenCode provider Lever registers for it (see openrouter/provider.ts).
  */
 import { randomUUID } from "node:crypto"
 import fs from "node:fs/promises"
@@ -10,13 +11,20 @@ import path from "node:path"
 import { Option, Schema } from "effect"
 import { Credential, LeverError, type CredentialService, type CredentialStatus, type LoginCommand, type Provider, type SpawnEnv } from "../contract.js"
 import { LeverPaths } from "../paths.js"
-import { engines, GOOGLE_SUBSCRIPTION_ENDED, type Engine } from "./engines.js"
+import { engineFor, HOME_PASSTHROUGH, type Engine } from "./engines.js"
 import { deleteKeychainItems, keychainServices, runCommand, searchPath, type CommandRunner } from "./system.js"
-import { accountEmail, verifyCredential, type Verdict } from "./verify.js"
+import { accountEmail, verifyCredential, verifyOpenRouterKey, type Verdict } from "./verify.js"
 
 export type { CommandResult, CommandRunner } from "./system.js"
 
-export function makeCredentialService(options: { run?: CommandRunner; platform?: NodeJS.Platform } = {}): CredentialService {
+export function makeCredentialService(
+  options: {
+    run?: CommandRunner
+    platform?: NodeJS.Platform
+    /** Test seam: OpenRouter's API root (openrouter/key.ts), pointed at a local stand-in. */
+    openrouterURL?: string
+  } = {},
+): CredentialService {
   const run = options.run ?? runCommand
   const macos = (options.platform ?? process.platform) === "darwin"
 
@@ -33,12 +41,8 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
     async create(input) {
       const label = requireLabel(input.label)
       const secret = input.secret?.trim() || undefined
-      const engine = engines[input.provider]
-      if (input.provider === "google" && input.kind === "subscription") throw new LeverError("invalid", GOOGLE_SUBSCRIPTION_ENDED)
       if (input.kind === "api_key" && !secret) throw new LeverError("invalid", "an API key credential needs its key")
-      if (input.kind === "subscription" && secret && !engine.tokenVar) {
-        throw new LeverError("invalid", `${input.provider} subscriptions take no secret; sign in with the login command instead`)
-      }
+      if (input.kind === "subscription") requireSubscription(input.provider, secret)
       const id = LeverPaths.newId("cred")
       const configDir = LeverPaths.credentialDir(id)
       await fs.mkdir(LeverPaths.credentialsRoot(), { recursive: true, mode: 0o700 })
@@ -65,9 +69,7 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
       const value = secret.trim()
       if (!value) throw new LeverError("invalid", "the secret is empty")
       const credential = await mustGet(id)
-      if (credential.kind === "subscription" && !engines[credential.provider].tokenVar) {
-        throw new LeverError("invalid", `${credential.provider} subscriptions take no secret; sign in with the login command instead`)
-      }
+      if (credential.kind === "subscription") requireSubscription(credential.provider, value)
       await ensureDir(credential)
       await writeSecret(id, value)
       // A new key or token has not been verified; it never worked yet, so it cannot expire either.
@@ -76,6 +78,7 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
 
     async login(id) {
       const credential = await mustGet(id)
+      if (credential.provider === "openrouter") throw new LeverError("invalid", "OpenRouter has no sign-in; it runs on its API key")
       if (credential.kind === "api_key") throw new LeverError("invalid", "API key credentials have no sign-in; Lever hands the key to the CLI itself")
       return loginCommand(credential)
     },
@@ -84,15 +87,18 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
       const credential = await mustGet(id)
       const secret = await readSecret(id)
       await ensureDir(credential)
-      const verdict = await verifyCredential({
-        provider: credential.provider,
-        kind: credential.kind,
-        dir: credential.configDir,
-        env: buildEnv(credential, secret),
-        tokenSupplied: credential.kind === "subscription" && engines[credential.provider].tokenVar !== undefined && secret !== undefined,
-        run,
-        macos,
-      })
+      const verdict =
+        credential.provider === "openrouter"
+          ? await verifyOpenRouterKey(requireKey(secret), { baseURL: options.openrouterURL })
+          : await verifyCredential({
+              provider: credential.provider,
+              kind: credential.kind,
+              dir: credential.configDir,
+              env: await buildEnv(credential, secret),
+              tokenSupplied: credential.kind === "subscription" && engineFor(credential.provider, credential.kind).tokenVar !== undefined && secret !== undefined,
+              run,
+              macos,
+            })
       // A CLI may echo what it was given; the secret never goes into stored or returned text.
       const detail = secret ? verdict.detail.replaceAll(secret, "[redacted]") : verdict.detail
       const email = verdict.ok ? await accountEmail(credential.provider, credential.configDir) : undefined
@@ -119,6 +125,17 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
   }
 }
 
+/**
+ * A subscription signs in through its provider's own CLI; only Claude's also takes a pasted `claude setup-token`.
+ * OpenRouter has no subscription at all.
+ */
+function requireSubscription(provider: Provider, secret: string | undefined) {
+  if (provider === "openrouter") throw new LeverError("invalid", "OpenRouter has API keys only; add its key as an API key credential")
+  if (secret && !engineFor(provider, "subscription").tokenVar) {
+    throw new LeverError("invalid", `${provider} subscriptions take no secret; sign in with the login command instead`)
+  }
+}
+
 /** ok → active. Only a definite auth failure expires a credential, and only one that was active. */
 function nextStatus(current: CredentialStatus, verdict: Verdict): CredentialStatus {
   if (verdict.ok) return "active"
@@ -129,21 +146,45 @@ function nextStatus(current: CredentialStatus, verdict: Verdict): CredentialStat
 // ─── Environment ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Scrub, then pin, then the secret, in that order. The token and key variables are also on the scrub lists (an
- * inherited one must never answer for us), so setting ours after the scrub is what makes ours win. USER and HOME stay
- * inherited: Claude Code files its keychain item under $USER.
+ * Scrub, then the engine's own settings, then pin, then the secret, in that order. The token and key variables are
+ * also on the scrub lists (an inherited one must never answer for us), so setting ours after the scrub is what makes
+ * ours win. USER stays inherited (Claude Code files its keychain item under $USER), and so does HOME, except for agy,
+ * whose config dir is HOME itself. An OpenRouter key runs no CLI, so its environment is the key and nothing else.
  */
-function buildEnv(credential: Credential, secret: string | undefined): SpawnEnv {
-  const engine = engines[credential.provider]
+async function buildEnv(credential: Credential, secret: string | undefined): Promise<SpawnEnv> {
+  if (credential.provider === "openrouter") return { OPENROUTER_API_KEY: requireKey(secret) }
+  const engine = engineFor(credential.provider, credential.kind)
   requirePinnable(credential.configDir, engine)
-  const env: SpawnEnv = { PATH: searchPath(), ...Object.fromEntries(engine.scrub.map((name) => [name, undefined])) }
+  const host = engine.configDirVar === "HOME" ? await hostConfig(os.homedir(), process.env) : {}
+  const env: SpawnEnv = { PATH: searchPath(), ...Object.fromEntries(engine.scrub.map((name) => [name, undefined])), ...host, ...engine.setEnv, ...engine.runEnv }
   env[engine.configDirVar] = credential.configDir
-  if (credential.kind === "api_key") {
-    if (!secret) throw new LeverError("invalid", "this API key credential has no key stored; set one first")
-    env[engine.apiKeyVar] = secret
-  }
+  if (credential.kind === "api_key") env[engine.apiKeyVar] = requireKey(secret)
   if (credential.kind === "subscription" && engine.tokenVar && secret) env[engine.tokenVar] = secret
   return env
+}
+
+function requireKey(secret: string | undefined) {
+  if (!secret) throw new LeverError("invalid", "this API key credential has no key stored; set one first")
+  return secret
+}
+
+/**
+ * For an engine that pins HOME (agy): the user's own config for the agent's own commands, so `git commit` in a card's
+ * worktree keeps the user's identity and npm, cargo, gh and docker keep theirs. A variable the parent already sets
+ * passes through untouched (the runner merges this over the parent's env). GIT_CONFIG_GLOBAL names one file, so it is
+ * set only when the user has a global git config, ~/.gitconfig first, else the XDG one; Leverage always names
+ * ~/.gitconfig, which loses an XDG-only config. (Git normally reads both; a user with both keeps only ~/.gitconfig.)
+ */
+export async function hostConfig(home: string, parent: Record<string, string | undefined>): Promise<SpawnEnv> {
+  const xdgConfig = parent.XDG_CONFIG_HOME || path.join(home, ".config")
+  const gitFiles = [path.join(home, ".gitconfig"), path.join(xdgConfig, "git", "config")]
+  const found = await Promise.all(gitFiles.map((file) => Bun.file(file).exists()))
+  const wanted: SpawnEnv = {
+    ...Object.fromEntries(Object.entries(HOME_PASSTHROUGH).map(([name, relative]) => [name, path.join(home, relative)])),
+    GH_CONFIG_DIR: path.join(xdgConfig, "gh"),
+    GIT_CONFIG_GLOBAL: gitFiles.find((_, index) => found[index]),
+  }
+  return Object.fromEntries(Object.entries(wanted).filter((entry) => entry[1] !== undefined && parent[entry[0]] === undefined))
 }
 
 /**
@@ -164,14 +205,14 @@ function requirePinnable(dir: string, engine: Engine) {
 // ─── Login command ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 function loginCommand(credential: Credential): LoginCommand {
-  const engine = engines[credential.provider]
-  if (!engine.login) throw new LeverError("invalid", GOOGLE_SUBSCRIPTION_ENDED)
+  const engine = engineFor(credential.provider, credential.kind)
+  if (!engine.login) throw new LeverError("invalid", `${engine.bin} has no sign-in; this credential runs on an API key`)
   requirePinnable(credential.configDir, engine)
   // Pre-filling the email makes picking the wrong one of two accounts in the browser harder.
   const email = credential.provider === "anthropic" && credential.accountEmail ? ["--email", credential.accountEmail] : []
-  const argv = [engine.bin, ...engine.login, ...email].map((arg) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : quote(arg)))
-  // Always quoted, even when it needs no quoting: one space in $HOME would otherwise split it.
-  const prefix = `${engine.configDirVar}=${quote(credential.configDir)}`
+  const argv = [engine.bin, ...engine.login, ...email].map(word)
+  // The dir is always quoted, even when it needs no quoting: one space in $HOME would otherwise split it.
+  const prefix = [`${engine.configDirVar}=${quote(credential.configDir)}`, ...Object.entries(engine.setEnv ?? {}).map(([name, value]) => `${name}=${word(value)}`)].join(" ")
   return { command: `${prefix} ${argv.join(" ")}`, note: loginNote(credential.provider, prefix) }
 }
 
@@ -185,11 +226,20 @@ function loginNote(provider: Provider, prefix: string) {
     )
   }
   if (provider === "openai") return "Run this in your own terminal and finish the ChatGPT sign-in in the browser, then press Verify. Codex keeps the login in this credential's own CODEX_HOME."
+  if (provider === "google") {
+    return (
+      "Run this in your own terminal and finish the Google sign-in in the browser, then press Verify. Antigravity keeps " +
+      "the login in this credential's own folder, not in your keychain or your own ~/.gemini. On a machine without a " +
+      `browser, run \`${prefix} agy login --no-browser\` instead and paste the code it asks for.`
+    )
+  }
   return `Run this in your own terminal and finish the sign-in in the browser, then press Verify. On a machine without a browser, run \`${prefix} grok login --device-auth\` instead.`
 }
 
 /** POSIX single quotes: `it's` becomes `'it'\''s'`. */
 const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+/** A shell word: as it is when nothing in it is special to a shell, else single-quoted. */
+const word = (value: string) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : quote(value))
 
 // ─── Delete ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 //

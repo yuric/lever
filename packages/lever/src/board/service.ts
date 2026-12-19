@@ -8,17 +8,23 @@ export * as BoardService from "./service.js"
 
 import fs from "node:fs/promises"
 import { Option, Schema } from "effect"
+import { AgentCommand } from "../agent/command.js"
 import {
   type AgentChoice,
   type CardStatus,
+  type Connector,
   type ConnectorService,
   type CredentialService,
   Lever,
   LeverError,
+  type McpServer,
   type Run,
   RunEntry,
+  type SpawnEnv,
 } from "../contract.js"
-import { newId, runFile, runsRoot } from "../paths.js"
+import { runCommand, type CommandRunner } from "../credential/system.js"
+import { OpenRouterProvider } from "../openrouter/provider.js"
+import { newId, runFile, runMcpFile, runsRoot } from "../paths.js"
 import { BoardGit } from "./git.js"
 import type { OpencodeAgent } from "./opencode.js"
 import { BoardRuns, type LiveRun } from "./runs.js"
@@ -29,6 +35,8 @@ export type Changed = (typeof Lever.Definition.events.changed.schema)["Type"]
 export const RESTARTED = "Lever restarted while this run was active"
 /** At most this many `changed` events per card per second while a run streams. */
 const PROGRESS_PER_SECOND = 4
+/** How long a CLI's own `mcp add` may take before it is ended and the run goes ahead without board tools. */
+const REGISTER_TIMEOUT_MS = 20_000
 
 const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(RunEntry))
 
@@ -47,11 +55,18 @@ export interface Dependencies {
   /** Failures nobody awaits (recording the end of a run). */
   readonly warn: (message: string, cause: unknown) => void
   readonly registry?: BoardRuns.Registry
+  /** Lever's board tools for CLI runs (`lever board mcp`). Absent: runs get none. */
+  readonly mcp?: McpServer
+  /** Runs a CLI's own `mcp add`. Tests pass their own. */
+  readonly run?: CommandRunner
 }
 
 export function make(deps: Dependencies) {
   const registry = deps.registry ?? BoardRuns.registry
+  const runRegistration = deps.run ?? runCommand
   const roots = new Map<string, string>()
+  // Per connector and credential: the board tools are in that credential's own CLI config for this server's lifetime.
+  const registrations = new Map<string, Promise<boolean>>()
   const progress = new Map<string, { last: number; timer?: ReturnType<typeof setTimeout> }>()
   const store = BoardStore.make({
     initial: async (root) => ({ root, baseBranch: await BoardGit.currentBranch(root), cards: [] }),
@@ -89,28 +104,31 @@ export function make(deps: Dependencies) {
     return result
   }
 
-  async function launch(directory: string, id: string, input: { prompt?: string; followUp: boolean }) {
+  async function launch(directory: string, id: string, input: { prompt?: string; followUp: boolean; agent?: AgentChoice }) {
     const root = await resolve(directory)
     registry.reserve(id)
     return start(root, id, input).finally(() => registry.release(id))
   }
 
-  async function start(root: string, id: string, input: { prompt?: string; followUp: boolean }) {
+  async function start(root: string, id: string, input: { prompt?: string; followUp: boolean; agent?: AgentChoice }) {
     const board = await store.read(root)
     const card = find(board, id)
+    const choice = input.agent ?? card.agent
     const resumeSessionId = input.followUp ? resumable(card) : undefined
     const prompt = input.prompt ?? (card.description.trim() ? `${card.title}\n\n${card.description}` : card.title)
     if (prompt.trim().length === 0) throw new LeverError("invalid", "The prompt is empty")
-    const agent = await prepare(card.agent)
+    // Known before the agent starts: Claude Code's MCP config file is named after it.
+    const runId = newId("run")
+    const agent = await prepare(choice, runId)
     const worktree = await BoardGit.createWorktree(root, card.worktree ?? BoardGit.worktreeFor(root, card, board.baseBranch))
     await fs.mkdir(runsRoot(), { recursive: true })
     const started = await agent({ cwd: worktree.path, title: card.title, prompt, resumeSessionId })
     const handle = started.handle
     const run: Run = {
-      id: newId("run"),
+      id: runId,
       cardId: id,
-      connector: card.agent.connector,
-      credentialId: card.agent.credentialId,
+      connector: choice.connector,
+      credentialId: choice.credentialId,
       prompt,
       state: "running",
       startedAt: Date.now(),
@@ -123,6 +141,8 @@ export function make(deps: Dependencies) {
     const saved = await store
       .update(root, (current) => {
         const started = find(current, id)
+        // A start that names an agent keeps it, so a follow-up resumes the same CLI and credential.
+        if (input.agent) started.agent = { ...input.agent }
         started.worktree = worktree
         started.runs.push(run)
         if (started.status !== "in_progress") BoardStore.place(current, started, "in_progress")
@@ -132,6 +152,7 @@ export function make(deps: Dependencies) {
       .catch(async (error: unknown) => {
         await handle.stop().catch(() => undefined)
         registry.remove(live)
+        await forgetConfig(run.id)
         finished.resolve()
         throw error
       })
@@ -144,13 +165,15 @@ export function make(deps: Dependencies) {
   }
 
   /** Validates the card's agent and returns how to start it. CLI agents run as their credential and nobody else. */
-  async function prepare(agent: AgentChoice) {
+  async function prepare(agent: AgentChoice, runId: string) {
     const model = agent.model
-    if (agent.connector === "opencode")
+    if (agent.connector === "opencode") {
+      const native = agent.credentialId === undefined ? model : await openRouterModel(agent.credentialId, model)
       return async (input: Launch) => {
-        const handle = await deps.native.start({ ...input, model })
+        const handle = await deps.native.start({ ...input, model: native })
         return { handle, opencodeSessionId: handle.sessionId }
       }
+    }
     if (!agent.credentialId) throw new LeverError("invalid", `Pick a credential for ${agent.connector}`)
     const credential = await deps.credentials.get(agent.credentialId)
     if (!credential) throw new LeverError("not_found", `Credential ${agent.credentialId} no longer exists`)
@@ -161,10 +184,73 @@ export function make(deps: Dependencies) {
       throw new LeverError("invalid", `${connector.label} cannot run under a ${credential.kind} credential`)
     const env = await deps.credentials.spawnEnv(credential.id)
     const id = agent.connector
-    return async (input: Launch) => ({
-      handle: await deps.connectors.start(id, { cwd: input.cwd, prompt: input.prompt, env, resumeSessionId: input.resumeSessionId, model }),
-      opencodeSessionId: undefined,
-    })
+    return async (input: Launch) => {
+      const mcp = await boardTools(connector, credential.id, env, runId)
+      const handle = await deps.connectors
+        .start(id, { cwd: input.cwd, prompt: input.prompt, env, resumeSessionId: input.resumeSessionId, model, mcp })
+        .catch(async (error: unknown) => {
+          await forgetConfig(runId)
+          throw error
+        })
+      return { handle, opencodeSessionId: undefined }
+    }
+  }
+
+  /**
+   * OpenCode's own agent on an OpenRouter key runs on the OpenCode provider Lever registers for that credential, with
+   * an OpenRouter model id (`anthropic/claude-sonnet-4.5`) as the model.
+   */
+  async function openRouterModel(credentialId: string, model: string | undefined) {
+    const credential = await deps.credentials.get(credentialId)
+    if (!credential) throw new LeverError("not_found", `Credential ${credentialId} no longer exists`)
+    if (credential.provider !== "openrouter" || credential.kind !== "api_key")
+      throw new LeverError("invalid", `OpenCode runs on an OpenRouter API key, not a ${credential.provider} ${credential.kind} credential`)
+    if (!credential.hasSecret) throw new LeverError("invalid", `${credential.label} has no key stored; set its OpenRouter key first`)
+    const id = model?.trim()
+    if (!id) throw new LeverError("invalid", "Pick an OpenRouter model for this card, such as anthropic/claude-sonnet-4.5")
+    return `${OpenRouterProvider.providerId(credential.id)}/${id}`
+  }
+
+  /**
+   * The board tools for one CLI run. A CLI that takes MCP servers on its command line gets them with a per-run config
+   * file; one that only reads its own config has them registered there first. A registration that fails does not fail
+   * the run: without the tools the agent still does its work.
+   */
+  async function boardTools(connector: Connector, credentialId: string, env: SpawnEnv, runId: string): Promise<McpServer | undefined> {
+    const mcp = deps.mcp
+    if (!mcp) return undefined
+    if (connector.mcpRegister) return (await register(connector, credentialId, env, mcp)) ? mcp : undefined
+    // Codex takes the server as `-c` overrides; only Claude Code reads it from a file.
+    if (connector.id !== "claude-code") return mcp
+    const configFile = runMcpFile(runId)
+    await AgentCommand.writeConfig(configFile, mcp)
+    return { ...mcp, configFile }
+  }
+
+  /** Once per connector and credential while this server lives; a failure is retried by the next run. */
+  async function register(connector: Connector, credentialId: string, env: SpawnEnv, mcp: McpServer) {
+    const key = `${connector.id}:${credentialId}`
+    const pending = registrations.get(key) ?? registerNow(connector, env, mcp)
+    registrations.set(key, pending)
+    const ok = await pending
+    if (!ok && registrations.get(key) === pending) registrations.delete(key)
+    return ok
+  }
+
+  async function registerNow(connector: Connector, env: SpawnEnv, mcp: McpServer) {
+    const argv = [connector.bin, ...(connector.mcpRegister?.(mcp) ?? [])]
+    // How it went wrong, never what the CLI said: its output may echo its environment, which holds the credential's key.
+    const failure = await runRegistration(argv, { env, timeoutMs: REGISTER_TIMEOUT_MS }).then(
+      (result) => {
+        if (result.missing) return "not installed"
+        if (result.timedOut) return "timed out"
+        return result.exitCode === 0 ? undefined : `exit ${result.exitCode}`
+      },
+      (error: unknown) => message(error),
+    )
+    if (failure === undefined) return true
+    deps.warn(`${connector.label} could not add Lever's board tools to its config (${failure}); the run goes ahead without them`, failure)
+    return false
   }
 
   async function consume(live: LiveRun) {
@@ -196,9 +282,10 @@ export function make(deps: Dependencies) {
         if (card.status !== "done") BoardStore.place(board, card, "in_review")
         card.updatedAt = run.endedAt
       })
-      .finally(() => {
+      .finally(async () => {
         registry.remove(live)
         changed(live.root, live.cardId, live.runId)
+        await forgetConfig(live.runId)
       })
   }
 
@@ -316,7 +403,9 @@ export function make(deps: Dependencies) {
       return true
     },
 
-    start: (directory: string, input: { id: string; prompt?: string }) => launch(directory, input.id, { prompt: input.prompt, followUp: false }),
+    /** `agent`, when given, replaces the card's agent for this run and after it. */
+    start: (directory: string, input: { id: string; prompt?: string; agent?: AgentChoice }) =>
+      launch(directory, input.id, { prompt: input.prompt, followUp: false, agent: input.agent }),
 
     followUp: (directory: string, input: { id: string; prompt: string }) => launch(directory, input.id, { prompt: input.prompt, followUp: true }),
 
@@ -375,6 +464,11 @@ function resumable(card: MutableBoard["cards"][number]) {
   const sessionId = last.agentSessionId ?? last.opencodeSessionId
   if (!sessionId) throw new LeverError("invalid", "The last run has no agent session to resume; start it again instead")
   return sessionId
+}
+
+/** A run's Claude Code MCP config, if it had one, lives only as long as the run. */
+function forgetConfig(runId: string) {
+  return fs.rm(runMcpFile(runId), { force: true })
 }
 
 async function readLog(runId: string) {
