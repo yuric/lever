@@ -1,0 +1,134 @@
+// Lever's desktop UI: the Board dialog (titlebar button and command) and Settings > Credentials.
+// The server's `lever` RPC owns all data (`packages/lever/src/contract.ts`); this plugin calls it with
+// `Server.RpcAsync("lever", method, input, { directory })` and refetches on `rpc.lever.changed`.
+
+const plugin = require("@opencode/plugin");
+const ui = require("@opencode/ui");
+const rpcModule = require("./rpc");
+const catalogModule = require("./catalog");
+const boardModule = require("./board");
+const boardViewModule = require("./board-view");
+const credentialsModule = require("./credentials");
+
+module.exports = plugin.defineWindow((ctx) => {
+    const I18n = ctx.GetService("I18n");
+    const Server = ctx.GetService("Server");
+    const Sessions = ctx.GetService("Sessions");
+    const Composer = ctx.GetService("Composer");
+    const App = ctx.GetService("App");
+    const Dialog = ctx.GetService("Dialog");
+    const Layout = ctx.GetService("Layout");
+    const System = ctx.GetService("System");
+
+    const changed = ctx.CreateSignal();
+    const rpc = rpcModule.create(Server);
+
+    // The window's project: the routed session's folder, else the route's, else the composer's.
+    // Board methods resolve the repository from it. An empty string means no project is open.
+    function directory() {
+        const session = Sessions.Routed();
+        if (session && session.directory) {
+            return session.directory;
+        }
+        const route = App.Route();
+        if (route && route.directory) {
+            return route.directory;
+        }
+        if (Composer.Active()) {
+            return Composer.Directory() || "";
+        }
+        return "";
+    }
+
+    const env = { ctx, ui, rpc, changed, Server, Dialog, Layout, System, I18n, App, directory };
+    env.catalog = catalogModule.create(env);
+    const board = boardModule.create(env);
+    const boardView = boardViewModule.create(env, board);
+    const credentials = credentialsModule.create(env);
+
+    // ── Events ─────────────────────────────────────────────────────────────────
+
+    // `rpc.lever.changed` carries `{ scope, root?, cardId?, runId? }`; some hosts nest it in `data` once more.
+    Server.OnEvent("rpc.lever.changed").Connect((event) => {
+        let payload = event ? event.data : null;
+        if (payload && typeof payload === "object" && payload.scope == null && payload.data && typeof payload.data === "object") {
+            payload = payload.data;
+        }
+        if (!payload || typeof payload !== "object") {
+            return;
+        }
+        if (payload.scope === "credentials") {
+            if (env.catalog.credentials.tag !== "idle") {
+                credentials.refresh();
+            }
+        } else {
+            board.onChanged(payload);
+        }
+    });
+
+    // A server that comes up again (or another one) has its own board and credentials.
+    Server.Connected.Connect((up) => {
+        if (!up) {
+            return;
+        }
+        if (env.catalog.credentials.tag !== "idle") {
+            env.catalog.loadCredentials();
+        }
+        if (board.state.open) {
+            board.loadBoard(false);
+        }
+    });
+
+    ctx.Disposing.Connect(() => {
+        board.close();
+    });
+
+    // ── Contributions ──────────────────────────────────────────────────────────
+
+    ctx.AddDialog({
+        id: "board",
+        title: "Board",
+        size: "x-large",
+        layer: "standard",
+        render: (view) => view.Memo("board", changed.Version(), () => boardView.dialog()),
+        onDismiss: () => board.close(),
+    });
+
+    ctx.AddTitlebarItem({
+        id: "board",
+        show: () => ({ label: "Board", title: "Open the Lever board", icon: "task", pressed: board.state.open }),
+        run: () => board.open(),
+    });
+
+    ctx.AddCommand({
+        id: "open-board",
+        title: "Lever: Open board",
+        description: "The Kanban board of this project's cards, each in its own worktree",
+        keywords: "lever board kanban cards worktree agent",
+        group: "Lever",
+        bind: "mod+shift+k",
+        run: () => {
+            board.open();
+        },
+    });
+
+    ctx.AddCommand({
+        id: "open-credentials",
+        title: "Lever: Credentials",
+        description: "Provider logins and API keys that cards run under",
+        keywords: "lever credentials login api key subscription",
+        group: "Lever",
+        run: () => {
+            Layout.OpenSettings("credentials");
+        },
+    });
+
+    ctx.AddSettingsPage({
+        id: "credentials",
+        icon: "lock",
+        title: "Credentials",
+        description: "Provider logins and API keys Lever runs cards under",
+        entries: [{ id: "credentials", title: "Credentials", keywords: "lever login api key subscription claude codex gemini grok" }],
+        render: (view) => view.Memo("credentials", changed.Version(), () => credentials.page()),
+    });
+});
