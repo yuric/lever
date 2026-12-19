@@ -136,4 +136,8 @@ echo "Done: the next Mac build of $repo signs with the Developer ID and notarize
 keep=()
 [ "$from_keychain" = 1 ] || keep+=("$(basename "$p12")")
 [ "$method" != key ] || keep+=("$(basename "$p8")")
-[ ${#keep[@]} = 0 ] || echo "${keep[*]} hold private keys: keep them in your password manager, or delete them."
+case ${#keep[@]} in
+  0) ;;
+  1) echo "${keep[0]} holds a private key: keep it in your password manager, or delete it." ;;
+  *) echo "${keep[*]} hold private keys: keep them in your password manager, or delete them." ;;
+esac
