@@ -1,0 +1,23 @@
+name: lever-build-linux
+
+# Builds Lever for Linux and uploads the files docs/lever/release-assets.md lists for it, one
+# lever-release-linux-<arch> artifact per architecture. lever-release.yml calls it; it creates no release.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Not built yet
+        run: |
+          echo "::error::Lever does not build for Linux yet"
+          exit 1

@@ -1,0 +1,62 @@
+name: lever-build-macos
+
+# Builds Lever for macOS and uploads the files docs/lever/release-assets.md lists for it, one
+# lever-release-macos-<arch> artifact per architecture. lever-release.yml calls it; it creates no release.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the Rust toolchain
+        working-directory: packages/desktop
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop -> target
+          key: lever-release-thin
+          cache-on-failure: true
+      - run: bun install --frozen-lockfile
+      - name: Build Lever.app and the CLI
+        env:
+          LEVER_VERSION: ${{ inputs.version }}
+          CARGO_INCREMENTAL: "0"
+        run: script/lever/package-macos.sh "$RUNNER_TEMP/lever"
+      - name: Smoke-test the app headless
+        env:
+          OPENCODE_RUNE_SMOKE_HEADLESS: "1"
+        run: packages/desktop/apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/lever/Lever.app"
+      - name: Check the app starts its own server from the bundled CLI
+        run: script/lever/verify-macos-app.sh "$RUNNER_TEMP/lever/Lever.app" "$RUNNER_TEMP/verify"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lever-release-macos-arm64
+          path: |
+            ${{ runner.temp }}/lever/Lever-*-macos-arm64.zip
+            ${{ runner.temp }}/lever/lever-*-darwin-arm64.tar.gz
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lever-verify-macos-arm64
+          path: ${{ runner.temp }}/verify
+          retention-days: 7
+          if-no-files-found: ignore
