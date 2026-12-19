@@ -171,25 +171,7 @@ function create(env, board) {
                 cat.connectors.tag === "error" || cat.connectors.tag === "unavailable" ? cat.connectors.message : null
             )
         );
-        if (isOpenCode) {
-            // A credential is optional here: none keeps OpenCode's own providers, an OpenRouter key runs on that key.
-            const none = "__none";
-            body.push(
-                kit.field(
-                    "Credential (optional)",
-                    ui.select({
-                        key: "form-credential",
-                        w: "full",
-                        value: f.credentialId === "" ? none : f.credentialId,
-                        options: [{ value: none, label: "OpenCode's providers" }].concat(
-                            creds.map((c) => ({ value: c.id, label: `${c.label} · OpenRouter${c.status === "active" ? "" : ` · ${c.status}`}` }))
-                        ),
-                        onChange: (ev) => board.pickCredential(ev.value === none ? "" : ev.value),
-                    }),
-                    creds.length === 0 && cat.credentials.tag === "ready" ? "Add an OpenRouter API token in Settings > Credentials to run on it." : null
-                )
-            );
-        } else {
+        if (!isOpenCode) {
             if (creds.length > 0) {
                 body.push(
                     kit.field(
@@ -217,12 +199,11 @@ function create(env, board) {
                 );
             }
         }
-        const openRouter = isOpenCode && f.credentialId !== "";
         body.push(
             kit.field(
-                openRouter ? "Model (required)" : "Model (optional)",
-                ui.field({ key: "form-model", editor: board.editors.model, placeholder: openRouter ? "anthropic/claude-sonnet-4.5" : isOpenCode ? "provider/model, or OpenCode's default" : "The agent's default", mono: true }),
-                openRouter ? "An OpenRouter model id." : null
+                "Model (optional)",
+                ui.field({ key: "form-model", editor: board.editors.model, placeholder: isOpenCode ? "provider/model, e.g. openrouter/anthropic/claude-sonnet-4.5" : "The agent's default", mono: true }),
+                isOpenCode ? "OpenRouter models run on the key connected in Settings → Providers." : null
             )
         );
         body.push(

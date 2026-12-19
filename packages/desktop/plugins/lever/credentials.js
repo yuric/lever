@@ -5,6 +5,8 @@
 // Usage (`credentials.usage`) is fetched without `refresh` when the page opens, on every `credentials` changed event
 // and every 60 s while the page is open; the page never waits on it. A reading that is missing or unavailable
 // shows as such on its own card and never hides the others.
+// The providers connected in OpenCode (`opencode.usage`) are fetched on the same events, with `refresh` only from the
+// page's Refresh button. If that call fails (an older server too) their section is left out; nothing else changes.
 
 const ui = require("@opencode/ui");
 const kit = require("./kit");
@@ -14,6 +16,8 @@ const catalogModule = require("./catalog");
 
 const { T } = kit;
 const PROVIDER_ORDER = ["anthropic", "openai", "google", "xai", "openrouter"];
+// Lever 0.1.1 saved OpenRouter keys of its own. They still list so they can be removed; the server refuses all else.
+const RETIRED = Object.freeze(["openrouter"]);
 const POLL_SECONDS = 60;
 
 // The provider's mark: an initial on its own color.
@@ -47,6 +51,9 @@ function create(env) {
     // The last readings by credential id, and how the last `credentials.usage` call went.
     // `pending` counts calls made with `refresh`, which read now and can take a while.
     const usage = { tag: "idle", byId: {}, message: "", pending: 0 };
+    // The last `opencode.usage` call: `providers` are its answer, shown only while `tag` is "ready". `seq` makes a
+    // late reply to an older call give way to a newer one.
+    const oc = { tag: "idle", providers: [], pending: 0, seq: 0 };
     // While the page is open: waiting for the next 60 s tick. Otherwise stopped.
     let poll = { tag: "stopped" };
 
@@ -97,10 +104,36 @@ function create(env) {
         changed.Fire();
     }
 
+    async function loadOpencode(refresh) {
+        const seq = ++oc.seq;
+        if (oc.tag === "idle") {
+            oc.tag = "loading";
+        }
+        if (refresh) {
+            oc.pending += 1;
+        }
+        changed.Fire();
+        const res = await rpc.call("opencode.usage", refresh ? { refresh: true } : {});
+        if (refresh) {
+            oc.pending -= 1;
+        }
+        if (seq === oc.seq) {
+            if (res.ok && Array.isArray(res.data.providers)) {
+                oc.providers = res.data.providers;
+                oc.tag = "ready";
+            } else {
+                oc.providers = [];
+                oc.tag = "error";
+            }
+        }
+        changed.Fire();
+    }
+
     function refresh() {
         const list = catalog.loadCredentials();
         if (onPage()) {
             loadUsage(false);
+            loadOpencode(false);
         }
         return list;
     }
@@ -115,6 +148,7 @@ function create(env) {
             return;
         }
         loadUsage(false);
+        loadOpencode(false);
         schedule();
     }
 
@@ -122,6 +156,7 @@ function create(env) {
     function syncPolling() {
         if (onPage() && poll.tag === "stopped") {
             loadUsage(false);
+            loadOpencode(false);
             if (cat.tag === "ready") {
                 catalog.loadCredentials();
             }
@@ -141,6 +176,9 @@ function create(env) {
         }
         if (usage.tag === "idle") {
             task.defer(() => loadUsage(false));
+        }
+        if (oc.tag === "idle") {
+            task.defer(() => loadOpencode(false));
         }
         syncPolling();
     }
@@ -204,7 +242,7 @@ function create(env) {
     }
 
     async function verifyAll() {
-        await Promise.all(cat.list.map((c) => verify(c.id)));
+        await Promise.all(cat.list.filter((c) => !RETIRED.includes(c.provider)).map((c) => verify(c.id)));
     }
 
     function openPanel(id, kind) {
@@ -295,16 +333,16 @@ function create(env) {
     async function openMenu(row) {
         const id = row.id;
         const busy = Boolean(s.busy[id]);
-        const items = [
-            { id: "rename", title: "Rename", enabled: !busy },
-            { id: "verify", title: "Verify", enabled: !busy },
-        ];
-        if (row.kind === "subscription") {
-            items.push({ id: "login", title: "Sign in again", enabled: !busy || s.busy[id] === "login" });
-        } else {
-            items.push({ id: "secret", title: "Set secret", enabled: !busy });
+        const items = [];
+        if (!RETIRED.includes(row.provider)) {
+            items.push({ id: "rename", title: "Rename", enabled: !busy }, { id: "verify", title: "Verify", enabled: !busy });
+            if (row.kind === "subscription") {
+                items.push({ id: "login", title: "Sign in again", enabled: !busy || s.busy[id] === "login" });
+            } else {
+                items.push({ id: "secret", title: "Set secret", enabled: !busy });
+            }
+            items.push({ kind: "separator" });
         }
-        items.push({ kind: "separator" });
         items.push({ id: "remove", title: "Remove", danger: true, enabled: !busy });
         const picked = await Menu.OpenAsync({ anchorKey: `menu-${id}`, items, label: `Actions for ${row.label}`, align: "end" });
         if (picked === "verify") {
@@ -383,14 +421,18 @@ function create(env) {
         const plan = reading && reading.plan;
         const email = (reading && reading.accountEmail) || row.accountEmail;
         const pill = usageView.limitPill(I18n, now, reading);
-        const lines = usageView.statusLines(I18n, now, row, reading, usage).map((l, i) =>
+        const retired = RETIRED.includes(row.provider);
+        const shown = retired
+            ? [{ text: (reading && reading.detail) || "No longer used. Remove it.", tone: "faint" }]
+            : usageView.statusLines(I18n, now, row, reading, usage);
+        const lines = shown.map((l, i) =>
             ui.text(l.text, { key: `line-${id}-${i}`, size: 12, lineHeight: 17, color: LINE_COLOR[l.tone], wrap: true, selectable: true })
         );
         const verified = row.verifiedAt ? `${row.status === "active" ? "Verified" : "Last checked"} ${kit.clock(I18n, row.verifiedAt)}.` : "Never verified.";
         return ui.col({ key: `cred-${id}`, w: "full", gap: 10, pad: 12, radius: 8, fill: "surface-1", border: "border-weak" }, [
             ui.row({ w: "full", gap: 8, align: "center" }, [
                 mark(row.provider),
-                ui.box({ w: 8, h: 8, radius: 4, fill: usageView.dotColor(row, reading) }),
+                ui.box({ w: 8, h: 8, radius: 4, fill: retired ? "icon-weaker" : usageView.dotColor(row, reading) }),
                 ui.text(row.label, { size: 14, weight: "medium", lineHeight: 19, color: "text-strong", selectable: true, truncate: true, shrink: true, minW: 0 }),
                 plan ? ui.badge({ text: plan }) : null,
                 pill ? ui.badge({ text: pill, variant: "danger" }) : null,
@@ -400,7 +442,7 @@ function create(env) {
             ]),
             usageView.table(I18n, now, id, reading),
             usageView.figures(id, reading),
-            ui.col({ w: "full", gap: 2 }, lines.concat([ui.text(verified, T.faint)])),
+            ui.col({ w: "full", gap: 2 }, retired ? lines : lines.concat([ui.text(verified, T.faint)])),
             msgLine(id),
             panelFor(row),
         ]);
@@ -408,9 +450,54 @@ function create(env) {
 
     // A login is headed by the tool that runs it (Antigravity for Google), an API token by its provider.
     function heading(kind, provider) {
+        if (RETIRED.includes(provider)) {
+            return "OpenRouter (no longer used)";
+        }
         const choices = kind === "subscription" ? catalogModule.LOGIN_CHOICES : catalogModule.TOKEN_CHOICES;
         const choice = choices.find((c) => c.provider === provider);
         return choice ? choice.label : kit.PROVIDER_LABELS[provider] || provider;
+    }
+
+    /** A provider connected in OpenCode: read-only, so no actions menu. */
+    function opencodeCard(p, now) {
+        const id = `opencode-${p.provider}`;
+        const reading = p.usage || null;
+        const pill = usageView.limitPill(I18n, now, reading);
+        const lines = usageView.providerLines(I18n, now, p.label, reading).map((l, i) =>
+            ui.text(l.text, { key: `line-${id}-${i}`, size: 12, lineHeight: 17, color: LINE_COLOR[l.tone], wrap: true, selectable: true })
+        );
+        // Not a Lever credential, so the dot goes by the reading alone.
+        const dot = usageView.dotColor({ status: reading && reading.state === "ok" ? "active" : "unknown" }, reading);
+        return ui.col({ key: `cred-${id}`, w: "full", gap: 10, pad: 12, radius: 8, fill: "surface-1", border: "border-weak" }, [
+            ui.row({ w: "full", gap: 8, align: "center" }, [
+                mark(p.provider),
+                ui.box({ w: 8, h: 8, radius: 4, fill: dot }),
+                ui.text(p.label, { size: 14, weight: "medium", lineHeight: 19, color: "text-strong", selectable: true, truncate: true, shrink: true, minW: 0 }),
+                ui.badge({ text: p.source }),
+                pill ? ui.badge({ text: pill, variant: "danger" }) : null,
+            ]),
+            usageView.table(I18n, now, id, reading),
+            usageView.figures(id, reading),
+            ui.col({ w: "full", gap: 2 }, lines),
+        ]);
+    }
+
+    function opencodeSection(now) {
+        if (oc.tag !== "ready") {
+            return null;
+        }
+        const body = [
+            ui.text("In OpenCode", T.title),
+            ui.text("Keys connected in Settings \u2192 Providers. Lever reads their credit use and never stores them.", T.weak),
+        ];
+        for (const p of oc.providers) {
+            if (p.source) {
+                body.push(opencodeCard(p, now));
+            } else {
+                body.push(ui.text(`${p.label} is not connected. Connect it in Settings \u2192 Providers to see its credit use here and run cards on ${p.provider}/… models.`, T.weak));
+            }
+        }
+        return ui.col({ key: "section-opencode", w: "full", gap: 10 }, body);
     }
 
     function group(key, title, rows, now) {
@@ -445,7 +532,7 @@ function create(env) {
         const body = [
             ui.row({ key: "cred-top", w: "full", gap: 8, align: "center" }, [
                 ui.text("Several credentials per provider, each kept in its own config folder so they never mix with your normal CLI login.", { size: 12, lineHeight: 17, color: "text-weak", wrap: true, grow: 1, shrink: true, minW: 0 }),
-                ui.button({ key: "cred-refresh", text: "Refresh", icon: "refresh", size: "small", loading: usage.pending > 0, disabled: loading, onPress: () => loadUsage(true) }),
+                ui.button({ key: "cred-refresh", text: "Refresh", icon: "refresh", size: "small", loading: usage.pending + oc.pending > 0, disabled: loading, onPress: () => { loadUsage(true); loadOpencode(true); } }),
                 ui.button({ key: "cred-verify-all", text: "Verify all", size: "small", loading: verifying, disabled: loading || cat.list.length === 0, onPress: verifyAll }),
                 ui.button({ key: "cred-add", text: "Add credential", icon: "plus-small", size: "small", variant: "primary", disabled: add.isOpen(), onPress: add.open }),
             ]),
@@ -470,6 +557,7 @@ function create(env) {
         }
         body.push(section("logins", "Logins", cat.list.filter((c) => c.kind === "subscription"), "No logins yet. Add one so an agent can run on it.", now));
         body.push(section("tokens", "API tokens", cat.list.filter((c) => c.kind === "api_key"), "No API tokens yet.", now));
+        body.push(opencodeSection(now));
         return ui.col({ key: "lever-credentials", w: "full", gap: 18, pb: 16 }, body);
     }
 

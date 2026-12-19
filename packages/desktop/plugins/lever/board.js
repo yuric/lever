@@ -643,20 +643,15 @@ function create(env) {
             return;
         }
         const agent = { connector: f.connector };
-        if (f.connector !== "opencode" && f.credentialId === "") {
-            f.error = "Pick a credential for this agent, or add one in Settings > Credentials.";
-            changed.Fire();
-            return;
-        }
-        if (f.credentialId !== "") {
+        if (f.connector !== "opencode") {
+            if (f.credentialId === "") {
+                f.error = "Pick a credential for this agent, or add one in Settings > Credentials.";
+                changed.Fire();
+                return;
+            }
             agent.credentialId = f.credentialId;
         }
         const model = modelEditor.Text().trim();
-        if (f.connector === "opencode" && f.credentialId !== "" && model === "") {
-            f.error = "An OpenRouter key needs a model, such as anthropic/claude-sonnet-4.5.";
-            changed.Fire();
-            return;
-        }
         if (model !== "") {
             agent.model = model;
         }

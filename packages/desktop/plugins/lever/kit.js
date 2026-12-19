@@ -17,7 +17,6 @@ const PROVIDER_LABELS = Object.freeze({
     openai: "OpenAI (Codex)",
     google: "Google (Gemini, Antigravity)",
     xai: "xAI (Grok)",
-    openrouter: "OpenRouter (OpenCode)",
 });
 
 // The short names that head a provider's group on the Credentials page.
@@ -45,9 +44,7 @@ function agentLabel(agent, credentials) {
     let text = connectorLabel(agent.connector);
     if (agent.credentialId) {
         const found = (credentials || []).find((c) => c.id === agent.credentialId);
-        // An OpenCode card's credential is an OpenRouter key: say so, since OpenCode alone names no provider.
-        const name = found ? found.label : "credential";
-        text += ` · ${agent.connector === "opencode" && found && !/openrouter/i.test(name) ? `OpenRouter ${name}` : name}`;
+        text += ` · ${found ? found.label : "credential"}`;
     }
     return text;
 }

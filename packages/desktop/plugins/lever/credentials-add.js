@@ -170,12 +170,8 @@ function create(env, host) {
         const info = catalog.connectorFor(s.choice.provider, s.choice.kind);
         const tool = info ? kit.connectorLabel(info.id) : s.choice.label;
         const c = s.check;
-        // OpenRouter has no CLI: Lever's own OpenCode agent runs it and is always installed, so that step is not a check.
-        const builtIn = s.choice.provider === "openrouter";
         let installed = "wait";
-        if (builtIn) {
-            installed = "ok";
-        } else if (info) {
+        if (info) {
             installed = info.installed ? "ok" : "fail";
         } else if (catalog.connectors.tag === "ready") {
             installed = "fail";
@@ -197,9 +193,9 @@ function create(env, host) {
         }
         const token = s.choice.kind === "api_key";
         const items = [
-            [installed, builtIn ? "Lever's OpenCode agent is built in" : `${tool} is installed`, installed === "fail" ? (info ? `${tool} is not installed on this machine.` : "This server does not offer that tool.") : ""],
+            [installed, `${tool} is installed`, installed === "fail" ? (info ? `${tool} is not installed on this machine.` : "This server does not offer that tool.") : ""],
             [signedIn, token ? "The token is accepted" : `You are signed in to ${tool}`, ""],
-            [answers, builtIn ? `${s.choice.label} reports the key's credit use` : `${tool} answers a short test`, ""],
+            [answers, `${tool} answers a short test`, ""],
         ];
         const rows = items.map(([item, text, detail], i) =>
             ui.row({ key: `chk-${i}`, w: "full", gap: 8, align: "center" }, [
