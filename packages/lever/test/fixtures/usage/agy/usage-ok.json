@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "provider": "agy",
+    "tool": "agy",
+    "tool_version": "1.5.27",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Antigravity usage JSON with Gemini Models and Claude and GPT models groups.",
+    "basis": "made_from_recorded",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "Weekly",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": 81,
+          "reset_at": "2026-12-15T02:59:42Z",
+          "value": null
+        },
+        {
+          "label": "5-hour",
+          "kind": "limit",
+          "window": "five_hour",
+          "percent_used": 17.7,
+          "reset_at": "2026-12-10T00:56:38Z",
+          "value": null
+        },
+        {
+          "label": "Claude & GPT (Weekly)",
+          "kind": "limit",
+          "window": "per_model",
+          "percent_used": 0,
+          "reset_at": null,
+          "value": null
+        },
+        {
+          "label": "Claude & GPT (5h)",
+          "kind": "limit",
+          "window": "per_model",
+          "percent_used": 0,
+          "reset_at": null,
+          "value": null
+        }
+      ],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-9e3100000001"
+  },
+  "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"name\":\"Weekly Limit Remaining\",\"window\":\"weekly\",\"remaining_fraction\":0.19046,\"reset_time\":\"2026-12-15T02:59:42Z\"},{\"id\":\"gemini-5h\",\"name\":\"Five Hour Limit Remaining\",\"window\":\"5h\",\"remaining_fraction\":0.82269,\"reset_time\":\"2026-12-10T00:56:38Z\"}]},{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"name\":\"Weekly Limit Remaining\",\"window\":\"weekly\",\"remaining_fraction\":1},{\"id\":\"3p-5h\",\"name\":\"Five Hour Limit Remaining\",\"window\":\"5h\",\"remaining_fraction\":1}]}]}}}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-9e3100000001"
+}

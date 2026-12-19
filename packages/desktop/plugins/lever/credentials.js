@@ -1,45 +1,147 @@
-// Settings > Credentials: the saved provider logins and API keys, grouped by provider, with
-// Add, Verify, Rename, Set secret, Login command and Delete. State lives here and in `catalog`;
-// render only reads it. Secrets are typed into fields and sent once: they are never kept.
+// Settings > Credentials, modelled on Leverage's Credentials screen (adapted from Leverage, MIT): Logins and API
+// tokens, each grouped by provider, one card per credential with its plan, account and usage limits.
+// State lives here and in `catalog`; render only reads it. Secrets are typed into fields and sent once: never kept.
+//
+// Usage (`credentials.usage`) is fetched without `refresh` when the page opens, on every `credentials` changed event
+// and every 60 s while the page is open; the page never waits on it. A reading that is missing or unavailable
+// shows as such on its own card and never hides the others.
 
 const ui = require("@opencode/ui");
 const kit = require("./kit");
+const usageView = require("./usage-view");
+const addModule = require("./credentials-add");
+const catalogModule = require("./catalog");
 
 const { T } = kit;
 const PROVIDER_ORDER = ["anthropic", "openai", "google", "xai"];
-const GOOGLE_NOTE = "Google ended Gemini CLI subscriptions for individuals, so Gemini credentials are API keys only.";
+const POLL_SECONDS = 60;
+
+// The provider's mark: an initial on its own color.
+const MARKS = Object.freeze({
+    anthropic: Object.freeze({ letter: "C", fill: "avatar-orange" }),
+    openai: Object.freeze({ letter: "O", fill: "avatar-green" }),
+    google: Object.freeze({ letter: "G", fill: "avatar-blue" }),
+    xai: Object.freeze({ letter: "X", fill: "avatar-purple" }),
+});
+
+const LINE_COLOR = Object.freeze({ danger: "status-danger-strong", base: "text-weak", faint: "text-weaker" });
+const MSG_COLOR = Object.freeze({ danger: "status-danger-strong", success: "status-success", info: "text-weak" });
 
 function create(env) {
-    const { ctx, rpc, catalog, changed, System, I18n } = env;
+    const { ctx, rpc, catalog, changed, System, I18n, Menu, Dialog, App } = env;
     const cat = catalog.credentials;
 
-    const labelEditor = ctx.CreateEditor("");
-    const secretEditor = ctx.CreateEditor("");
     const rowEditor = ctx.CreateEditor("");
 
     const s = {
-        // The one open row panel: { id, kind: "rename" | "secret" | "login" | "delete" }.
+        // The one open row panel: { id, kind: "rename" | "secret" | "login" }.
         panel: null,
         busy: {}, // credential id -> what it is doing
         rowMsg: {}, // credential id -> { tone: "danger" | "info" | "success", text }
         login: {}, // credential id -> { command, note }
         copied: "",
         notice: "",
-        add: { open: false, provider: "anthropic", kind: "subscription", busy: false, error: "", created: null },
     };
+
+    // The last readings by credential id, and how the last `credentials.usage` call went.
+    // `pending` counts calls made with `refresh`, which read now and can take a while.
+    const usage = { tag: "idle", byId: {}, message: "", pending: 0 };
+    // While the page is open: waiting for the next 60 s tick. Otherwise stopped.
+    let poll = { tag: "stopped" };
 
     // ── Loading ────────────────────────────────────────────────────────────────
 
-    // The first render of the page asks for the list once; nothing is fetched while the page is closed.
+    function onPage() {
+        const route = App.Route();
+        return Boolean(route && route.kind === "settings" && typeof route.settingsPage === "string" && route.settingsPage.endsWith("credentials"));
+    }
+
+    /** Keeps the newer reading of each credential, so replies that arrive out of order cannot go back in time. */
+    function merge(readings) {
+        for (const r of readings) {
+            const old = usage.byId[r.credentialId];
+            if (!old || r.readAt >= old.readAt) {
+                usage.byId[r.credentialId] = r;
+            }
+        }
+    }
+
+    async function loadUsage(refresh, ids) {
+        if (usage.tag === "idle") {
+            usage.tag = "loading";
+        }
+        if (refresh) {
+            usage.pending += 1;
+        }
+        changed.Fire();
+        const input = {};
+        if (refresh) {
+            input.refresh = true;
+        }
+        if (ids) {
+            input.ids = ids;
+        }
+        const res = await rpc.call("credentials.usage", input);
+        if (refresh) {
+            usage.pending -= 1;
+        }
+        if (res.ok && Array.isArray(res.data.usage)) {
+            merge(res.data.usage);
+            usage.tag = "ready";
+            usage.message = "";
+        } else {
+            usage.tag = res.ok ? "error" : res.unavailable ? "unavailable" : "error";
+            usage.message = res.ok ? "The server's answer was not what Lever expects." : res.message;
+        }
+        changed.Fire();
+    }
+
+    function refresh() {
+        const list = catalog.loadCredentials();
+        if (onPage()) {
+            loadUsage(false);
+        }
+        return list;
+    }
+
+    function schedule() {
+        poll = { tag: "waiting", handle: task.delay(POLL_SECONDS, tick) };
+    }
+
+    function tick() {
+        poll = { tag: "stopped" };
+        if (!onPage()) {
+            return;
+        }
+        loadUsage(false);
+        schedule();
+    }
+
+    // Starts the 60 s poll when the page opens and stops it when the page closes.
+    function syncPolling() {
+        if (onPage() && poll.tag === "stopped") {
+            loadUsage(false);
+            if (cat.tag === "ready") {
+                catalog.loadCredentials();
+            }
+            schedule();
+        } else if (!onPage() && poll.tag === "waiting") {
+            task.cancel(poll.handle);
+            poll = { tag: "stopped" };
+        }
+    }
+    App.RouteChanged.Connect(syncPolling);
+
+    // The first render of the page asks for the list once; nothing is fetched while the page has never been open.
     function kick() {
         if (cat.tag === "idle") {
             cat.tag = "loading";
             task.defer(() => catalog.loadCredentials());
         }
-    }
-
-    function refresh() {
-        return catalog.loadCredentials();
+        if (usage.tag === "idle") {
+            task.defer(() => loadUsage(false));
+        }
+        syncPolling();
     }
 
     function replace(credential) {
@@ -53,9 +155,10 @@ function create(env) {
         s.rowMsg[id] = { tone, text };
     }
 
+    /** Runs one action on a credential. Answers the server's data, or null after showing why it failed. */
     async function run(id, action, call, onOk) {
         if (s.busy[id]) {
-            return;
+            return null;
         }
         s.busy[id] = action;
         delete s.rowMsg[id];
@@ -68,6 +171,7 @@ function create(env) {
             setMsg(id, "danger", res.message);
         }
         changed.Fire();
+        return res.ok ? res.data : null;
     }
 
     // ── Copy ───────────────────────────────────────────────────────────────────
@@ -86,12 +190,20 @@ function create(env) {
 
     // ── Row actions ────────────────────────────────────────────────────────────
 
-    function verify(id) {
-        return run(id, "verify", () => rpc.call("credentials.verify", { id }), (out) => {
-            replace(out.credential);
-            const detail = out.detail || (out.ok ? "Signed in." : "Could not verify.");
-            setMsg(id, out.ok ? "success" : "danger", out.reason && !out.ok ? `${detail} (${out.reason})` : detail);
+    async function verify(id) {
+        const out = await run(id, "verify", () => rpc.call("credentials.verify", { id }), (data) => {
+            replace(data.credential);
+            const detail = data.detail || (data.ok ? "Signed in." : "Could not verify.");
+            setMsg(id, data.ok ? "success" : "danger", data.reason && !data.ok ? `${detail} (${data.reason})` : detail);
         });
+        if (out) {
+            loadUsage(true, [id]);
+        }
+        return out;
+    }
+
+    async function verifyAll() {
+        await Promise.all(cat.list.map((c) => verify(c.id)));
     }
 
     function openPanel(id, kind) {
@@ -151,125 +263,74 @@ function create(env) {
             replace(out.credential);
             rowEditor.SetText("");
             s.panel = null;
-            setMsg(id, "info", "Secret saved. Press Verify to check it.");
+            setMsg(id, "info", "Secret saved. Choose Verify to check it.");
         });
     }
 
-    function confirmDelete(id) {
+    async function remove(row) {
+        const id = row.id;
+        const confirmed = await Dialog.ConfirmAsync({
+            title: `Remove ${row.label}?`,
+            body: "Its saved login and secret are removed from this machine. You can add it again later.",
+            confirmLabel: "Remove",
+            destructive: true,
+        });
+        if (!confirmed) {
+            return;
+        }
         return run(id, "delete", () => rpc.call("credentials.delete", { id }), (out) => {
-            s.panel = null;
+            if (s.panel && s.panel.id === id) {
+                s.panel = null;
+            }
             delete s.login[id];
+            delete usage.byId[id];
             if (out.keptDir) {
-                s.notice = `Deleted. Lever left this folder on disk because it could not prove it created it: ${out.keptDir}`;
+                s.notice = `Removed. Lever left this folder on disk because it could not prove it created it: ${out.keptDir}`;
             }
             task.defer(refresh);
         });
     }
 
-    // ── Add ────────────────────────────────────────────────────────────────────
-
-    function openAdd() {
-        s.add = { open: true, provider: "anthropic", kind: "subscription", busy: false, error: "", created: null };
-        labelEditor.SetText("");
-        secretEditor.SetText("");
-        s.panel = null;
-        changed.Fire();
-        labelEditor.Focus();
-    }
-
-    function closeAdd() {
-        s.add = { open: false, provider: "anthropic", kind: "subscription", busy: false, error: "", created: null };
-        labelEditor.SetText("");
-        secretEditor.SetText("");
-        changed.Fire();
-    }
-
-    function setProvider(provider) {
-        s.add.provider = provider;
-        if (provider === "google") {
-            s.add.kind = "api_key";
-        }
-        changed.Fire();
-    }
-
-    function setKind(kind) {
-        s.add.kind = s.add.provider === "google" ? "api_key" : kind;
-        changed.Fire();
-    }
-
-    async function submitAdd() {
-        const a = s.add;
-        if (a.busy) {
-            return;
-        }
-        const label = labelEditor.Text().trim();
-        const secret = secretEditor.Text().trim();
-        if (label === "") {
-            a.error = "Give the credential a label, such as Work or Personal.";
-            changed.Fire();
-            return;
-        }
-        if (a.kind === "api_key" && secret === "") {
-            a.error = "An API key credential needs its key.";
-            changed.Fire();
-            return;
-        }
-        a.busy = true;
-        a.error = "";
-        changed.Fire();
-        const input = { provider: a.provider, kind: a.kind, label };
-        if (secret !== "") {
-            input.secret = secret;
-        }
-        const res = await rpc.call("credentials.create", input);
-        a.busy = false;
-        if (res.ok) {
-            a.created = { credential: res.data.credential, login: res.data.login || null };
-            labelEditor.SetText("");
-            secretEditor.SetText("");
-            task.defer(refresh);
+    async function openMenu(row) {
+        const id = row.id;
+        const busy = Boolean(s.busy[id]);
+        const items = [
+            { id: "rename", title: "Rename", enabled: !busy },
+            { id: "verify", title: "Verify", enabled: !busy },
+        ];
+        if (row.kind === "subscription") {
+            items.push({ id: "login", title: "Sign in again", enabled: !busy || s.busy[id] === "login" });
         } else {
-            a.error = res.message;
+            items.push({ id: "secret", title: "Set secret", enabled: !busy });
         }
-        changed.Fire();
-    }
-
-    function isPanel(id, kind) {
-        return s.panel != null && s.panel.id === id && s.panel.kind === kind;
+        items.push({ kind: "separator" });
+        items.push({ id: "remove", title: "Remove", danger: true, enabled: !busy });
+        const picked = await Menu.OpenAsync({ anchorKey: `menu-${id}`, items, label: `Actions for ${row.label}`, align: "end" });
+        if (picked === "verify") {
+            verify(id);
+        } else if (picked === "remove") {
+            remove(row);
+        } else if (picked) {
+            openPanel(id, picked);
+        }
     }
 
     // ── Views ──────────────────────────────────────────────────────────────────
 
-    const MSG_COLOR = { danger: "status-danger-strong", success: "status-success", info: "text-weak" };
-
-    function commandBox(key, command, copyKey) {
+    function commandBox(key, command) {
         return ui.row({ key, w: "full", gap: 8, align: "center", pad: 8, radius: 6, fill: "surface-2" }, [
             ui.text(command, { size: 12, lineHeight: 17, mono: true, wrap: true, selectable: true, grow: 1, shrink: true, minW: 0 }),
-            ui.button({
-                key: `${key}-copy`,
-                text: s.copied === copyKey ? "Copied" : "Copy",
-                icon: "copy",
-                size: "small",
-                onPress: () => copy(copyKey, command),
-            }),
+            ui.button({ key: `${key}-copy`, text: s.copied === key ? "Copied" : "Copy", icon: "copy", size: "small", onPress: () => copy(key, command) }),
         ]);
     }
 
-    function loginBlock(keyPrefix, id, login) {
-        return ui.col({ key: `${keyPrefix}-login`, w: "full", gap: 6 }, [
+    /** The login command to run in a terminal, with the Verify button that checks it. */
+    function loginBlock(prefix, id, login, verifying, onVerify) {
+        return ui.col({ key: `${prefix}-login`, w: "full", gap: 6 }, [
             ui.text("Run this in your terminal, then press Verify.", T.heading),
-            commandBox(`${keyPrefix}-cmd`, login.command, `${keyPrefix}-cmd`),
+            commandBox(`${prefix}-cmd`, login.command),
             login.note ? ui.text(login.note, T.weak) : null,
-            ui.row({ gap: 8 }, [
-                ui.button({
-                    key: `${keyPrefix}-verify`,
-                    text: "Verify",
-                    size: "small",
-                    variant: "primary",
-                    loading: s.busy[id] === "verify",
-                    onPress: () => verify(id),
-                }),
-            ]),
+            ui.row({ gap: 8 }, [ui.button({ key: `${prefix}-verify`, text: "Verify", size: "small", variant: "primary", loading: verifying, onPress: onVerify })]),
         ]);
     }
 
@@ -287,7 +348,6 @@ function create(env) {
             return null;
         }
         const id = row.id;
-        const busy = Boolean(s.busy[id]);
         if (p.kind === "rename") {
             return ui.row({ key: `p-${id}`, w: "full", gap: 8, align: "center" }, [
                 ui.field({ key: `rename-${id}`, editor: rowEditor, placeholder: "Label", grow: 1, minW: 0, onSubmit: () => submitRename(id) }),
@@ -296,182 +356,106 @@ function create(env) {
             ]);
         }
         if (p.kind === "secret") {
-            const what = row.kind === "api_key" ? "API key" : "setup-token (from claude setup-token)";
             return ui.row({ key: `p-${id}`, w: "full", gap: 8, align: "center" }, [
-                ui.field({ key: `secret-${id}`, editor: rowEditor, secure: true, placeholder: `New ${what}`, grow: 1, minW: 0, onSubmit: () => submitSecret(id) }),
+                ui.field({ key: `secret-${id}`, editor: rowEditor, secure: true, placeholder: "New API token", grow: 1, minW: 0, onSubmit: () => submitSecret(id) }),
                 ui.button({ key: `secret-ok-${id}`, text: "Save", size: "small", variant: "primary", loading: s.busy[id] === "secret", onPress: () => submitSecret(id) }),
                 ui.button({ key: `secret-x-${id}`, text: "Cancel", size: "small", onPress: closePanel }),
             ]);
         }
-        if (p.kind === "login") {
-            const login = s.login[id];
-            if (login) {
-                return loginBlock(`row-${id}`, id, login);
-            }
-            return ui.row({ key: `p-${id}`, gap: 8, align: "center" }, [ui.loader({ size: 14 }), ui.text("Fetching the login command", T.weak)]);
+        const login = s.login[id];
+        if (login) {
+            return loginBlock(`row-${id}`, id, login, s.busy[id] === "verify", () => verify(id));
         }
-        if (p.kind === "delete") {
-            return ui.col({ key: `p-${id}`, w: "full", gap: 8, pad: 10, radius: 6, fill: "status-danger-bg" }, [
-                ui.text(`Delete "${row.label}"? Its saved login and secret are removed from this machine. This can not be undone.`, { size: 12, lineHeight: 17, wrap: true, color: "text-base" }),
-                ui.row({ gap: 8 }, [
-                    ui.button({ key: `del-ok-${id}`, text: "Delete", size: "small", variant: "danger", loading: s.busy[id] === "delete", disabled: busy, onPress: () => confirmDelete(id) }),
-                    ui.button({ key: `del-x-${id}`, text: "Cancel", size: "small", onPress: closePanel }),
-                ]),
-            ]);
-        }
-        return null;
+        return ui.row({ key: `p-${id}`, gap: 8, align: "center" }, [ui.loader({ size: 14 }), ui.text("Fetching the login command", T.weak)]);
     }
 
-    function rowView(row) {
+    function mark(provider) {
+        const m = MARKS[provider] || { letter: "?", fill: "surface-3" };
+        return ui.box({ w: 22, h: 22, radius: 6, fill: m.fill, center: true }, [
+            ui.text(m.letter, { size: 12, weight: "semibold", lineHeight: 16, color: "avatar-text" }),
+        ]);
+    }
+
+    function cardView(row, now) {
         const id = row.id;
-        const busy = Boolean(s.busy[id]);
-        const facts = [];
-        if (row.accountEmail) {
-            facts.push(row.accountEmail);
-        }
-        // verifiedAt is set on every check, passed or not; status says whether it passed.
-        facts.push(row.verifiedAt ? `${row.status === "active" ? "Verified" : "Last checked"} ${kit.clock(I18n, row.verifiedAt)}` : "Never verified");
-        const canSecret = row.kind === "api_key" || row.provider === "anthropic";
-        const actions = [
-            ui.button({ key: `verify-${id}`, text: "Verify", size: "small", loading: s.busy[id] === "verify", disabled: busy && s.busy[id] !== "verify", onPress: () => verify(id) }),
-            ui.button({ key: `rename-btn-${id}`, text: "Rename", size: "small", pressed: isPanel(id, "rename"), disabled: busy, onPress: () => openPanel(id, "rename") }),
-            canSecret
-                ? ui.button({ key: `secret-btn-${id}`, text: "Set secret", size: "small", pressed: isPanel(id, "secret"), disabled: busy, onPress: () => openPanel(id, "secret") })
-                : null,
-            row.kind === "subscription"
-                ? ui.button({ key: `login-btn-${id}`, text: "Login command", size: "small", pressed: isPanel(id, "login"), disabled: busy && s.busy[id] !== "login", onPress: () => openPanel(id, "login") })
-                : null,
-            ui.button({ key: `delete-btn-${id}`, text: "Delete", size: "small", variant: "danger", pressed: isPanel(id, "delete"), disabled: busy, onPress: () => openPanel(id, "delete") }),
-        ];
-        return ui.col({ key: `cred-${id}`, w: "full", gap: 8, pad: 12 }, [
-            ui.row({ w: "full", gap: 8, align: "center", wrap: true }, [
-                ui.text(row.label, { size: 14, weight: "medium", lineHeight: 19, color: "text-strong", selectable: true }),
-                ui.badge({ text: kit.KIND_LABELS[row.kind] || row.kind }),
-                ui.badge({ text: row.status, variant: kit.statusVariant(row.status) }),
+        const reading = usage.byId[id] || null;
+        const plan = reading && reading.plan;
+        const email = (reading && reading.accountEmail) || row.accountEmail;
+        const pill = usageView.limitPill(I18n, now, reading);
+        const lines = usageView.statusLines(I18n, now, row, reading, usage).map((l, i) =>
+            ui.text(l.text, { key: `line-${id}-${i}`, size: 12, lineHeight: 17, color: LINE_COLOR[l.tone], wrap: true, selectable: true })
+        );
+        const verified = row.verifiedAt ? `${row.status === "active" ? "Verified" : "Last checked"} ${kit.clock(I18n, row.verifiedAt)}.` : "Never verified.";
+        return ui.col({ key: `cred-${id}`, w: "full", gap: 10, pad: 12, radius: 8, fill: "surface-1", border: "border-weak" }, [
+            ui.row({ w: "full", gap: 8, align: "center" }, [
+                mark(row.provider),
+                ui.box({ w: 8, h: 8, radius: 4, fill: usageView.dotColor(row, reading) }),
+                ui.text(row.label, { size: 14, weight: "medium", lineHeight: 19, color: "text-strong", selectable: true, truncate: true, shrink: true, minW: 0 }),
+                plan ? ui.badge({ text: plan }) : null,
+                pill ? ui.badge({ text: pill, variant: "danger" }) : null,
+                ui.text(email || "", { size: 12, lineHeight: 17, color: "text-weak", truncate: true, grow: 1, shrink: true, minW: 0 }),
+                s.busy[id] ? ui.loader({ size: 14 }) : null,
+                ui.iconButton({ key: `menu-${id}`, icon: "outline-dots", variant: "ghost-muted", size: "small", label: `Actions for ${row.label}`, menuTrigger: true, onPress: () => openMenu(row) }),
             ]),
-            ui.text(facts.join(" · "), T.weak),
-            row.lastDetail
-                ? ui.text(row.lastReason ? `${row.lastDetail} (${row.lastReason})` : row.lastDetail, { size: 12, lineHeight: 17, color: "text-weaker", wrap: true, selectable: true })
-                : null,
+            usageView.table(I18n, now, id, reading),
+            usageView.figures(id, reading),
+            ui.col({ w: "full", gap: 2 }, lines.concat([ui.text(verified, T.faint)])),
             msgLine(id),
-            ui.row({ w: "full", gap: 6, wrap: true }, actions),
             panelFor(row),
         ]);
     }
 
-    function group(provider, rows) {
-        const children = [];
-        rows.forEach((row, i) => {
-            if (i > 0) {
-                children.push(ui.divider({ key: `div-${row.id}` }));
-            }
-            children.push(rowView(row));
-        });
-        return ui.col({ key: `group-${provider}`, w: "full", gap: 8 }, [
-            ui.text(kit.PROVIDER_LABELS[provider] || provider, T.heading),
-            ui.col({ w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, children),
+    // A login is headed by the tool that runs it (Antigravity for Google), an API token by its provider.
+    function heading(kind, provider) {
+        const choices = kind === "subscription" ? catalogModule.LOGIN_CHOICES : catalogModule.TOKEN_CHOICES;
+        const choice = choices.find((c) => c.provider === provider);
+        return choice ? choice.label : kit.PROVIDER_LABELS[provider] || provider;
+    }
+
+    function group(key, title, rows, now) {
+        return ui.col({ key: `group-${key}`, w: "full", gap: 8 }, [
+            ui.text(title, { size: 12, weight: "medium", lineHeight: 17, color: "text-weak" }),
+            ...rows.map((row) => cardView(row, now)),
         ]);
     }
 
-    function addForm() {
-        const a = s.add;
-        if (a.created) {
-            const c = a.created.credential;
-            const id = c.id;
-            const live = cat.list.find((x) => x.id === id) || c;
-            const body = [
-                ui.text(`Added "${c.label}" (${kit.PROVIDER_LABELS[c.provider] || c.provider}, ${kit.KIND_LABELS[c.kind] || c.kind}).`, T.heading),
-            ];
-            if (a.created.login) {
-                body.push(loginBlock("created", id, a.created.login));
-            } else {
-                body.push(ui.text("Press Verify to check that the key works.", T.weak));
-                body.push(
-                    ui.row({ gap: 8 }, [
-                        ui.button({ key: "created-verify", text: "Verify", size: "small", variant: "primary", loading: s.busy[id] === "verify", onPress: () => verify(id) }),
-                    ])
-                );
-            }
-            body.push(ui.row({ gap: 8, align: "center" }, [
-                ui.badge({ text: live.status, variant: kit.statusVariant(live.status) }),
-                msgLine(id),
-            ]));
-            body.push(ui.row({ gap: 8 }, [ui.button({ key: "created-done", text: "Done", size: "small", onPress: closeAdd })]));
-            return ui.col({ key: "add-created", w: "full", gap: 10, pad: 12, radius: 8, fill: "surface-1", border: "border-weak" }, body);
+    function section(key, title, rows, emptyText, now) {
+        const known = PROVIDER_ORDER.concat(rows.map((c) => c.provider).filter((p) => !PROVIDER_ORDER.includes(p)));
+        const body = [ui.text(title, T.title)];
+        if (rows.length === 0 && cat.tag === "ready") {
+            body.push(ui.text(emptyText, T.weak));
         }
-        const google = a.provider === "google";
-        const needsSecret = a.kind === "api_key";
-        const optionalToken = a.kind === "subscription" && a.provider === "anthropic";
-        const form = [
-            ui.text("Add a credential", T.heading),
-            ui.row({ w: "full", gap: 12 }, [
-                ui.col({ grow: 1, minW: 0 }, [
-                    kit.field(
-                        "Provider",
-                        ui.select({
-                            key: "add-provider",
-                            w: "full",
-                            value: a.provider,
-                            options: PROVIDER_ORDER.map((p) => ({ value: p, label: kit.PROVIDER_LABELS[p] })),
-                            onChange: (ev) => setProvider(ev.value),
-                        })
-                    ),
-                ]),
-                ui.col({ grow: 1, minW: 0 }, [
-                    kit.field(
-                        "Kind",
-                        ui.select({
-                            key: "add-kind",
-                            w: "full",
-                            value: a.kind,
-                            disabled: google,
-                            options: [
-                                { value: "subscription", label: "Subscription (provider login)", },
-                                { value: "api_key", label: "API key" },
-                            ],
-                            onChange: (ev) => setKind(ev.value),
-                        })
-                    ),
-                ]),
-            ]),
-            google ? ui.text(GOOGLE_NOTE, T.faint) : null,
-            kit.field("Label", ui.field({ key: "add-label", editor: labelEditor, placeholder: "Work, Personal, Team key", onSubmit: submitAdd })),
-            needsSecret || optionalToken
-                ? kit.field(
-                      needsSecret ? "API key" : "Setup token (optional)",
-                      ui.field({ key: "add-secret", editor: secretEditor, secure: true, placeholder: needsSecret ? "Paste the key" : "Output of claude setup-token", onSubmit: submitAdd }),
-                      needsSecret ? "Stored on this machine, never shown again." : "Skip it to sign in with the login command instead."
-                  )
-                : null,
-            a.error ? kit.banner("add-error", a.error, "danger") : null,
-            ui.row({ gap: 8 }, [
-                ui.button({ key: "add-submit", text: "Add credential", size: "small", variant: "primary", loading: a.busy, onPress: submitAdd }),
-                ui.button({ key: "add-cancel", text: "Cancel", size: "small", disabled: a.busy, onPress: closeAdd }),
-            ]),
-        ];
-        return ui.col({ key: "add-form", w: "full", gap: 10, pad: 12, radius: 8, fill: "surface-1", border: "border-weak" }, form);
+        for (const provider of new Set(known)) {
+            const mine = rows.filter((c) => c.provider === provider);
+            if (mine.length > 0) {
+                body.push(group(`${key}-${provider}`, heading(mine[0].kind, provider), mine, now));
+            }
+        }
+        return ui.col({ key: `section-${key}`, w: "full", gap: 10 }, body);
     }
+
+    const add = addModule.create(env, { refresh, verify, loginBlock });
 
     function page() {
         kick();
-        const body = [];
+        const now = System.Now();
         const loading = cat.tag === "idle" || cat.tag === "loading";
-        body.push(
+        const verifying = cat.list.some((c) => s.busy[c.id] === "verify");
+        const body = [
             ui.row({ key: "cred-top", w: "full", gap: 8, align: "center" }, [
                 ui.text("Several credentials per provider, each kept in its own config folder so they never mix with your normal CLI login.", { size: 12, lineHeight: 17, color: "text-weak", wrap: true, grow: 1, shrink: true, minW: 0 }),
-                ui.iconButton({ key: "cred-refresh", icon: "refresh", label: "Reload credentials", size: "small", disabled: loading, onPress: () => refresh() }),
-                ui.button({ key: "cred-add", text: "Add credential", icon: "plus-small", size: "small", variant: "primary", disabled: s.add.open, onPress: openAdd }),
-            ])
-        );
+                ui.button({ key: "cred-refresh", text: "Refresh", icon: "refresh", size: "small", loading: usage.pending > 0, disabled: loading, onPress: () => loadUsage(true) }),
+                ui.button({ key: "cred-verify-all", text: "Verify all", size: "small", loading: verifying, disabled: loading || cat.list.length === 0, onPress: verifyAll }),
+                ui.button({ key: "cred-add", text: "Add credential", icon: "plus-small", size: "small", variant: "primary", disabled: add.isOpen(), onPress: add.open }),
+            ]),
+        ];
         if (s.notice) {
             body.push(kit.banner("cred-notice", s.notice, "info", () => {
                 s.notice = "";
                 changed.Fire();
             }));
         }
-        if (s.add.open) {
-            body.push(addForm());
-        }
+        body.push(add.view());
         if (cat.tag === "unavailable") {
             body.push(kit.banner("cred-unavailable", cat.message, "danger"));
         } else if (cat.tag === "error") {
@@ -483,22 +467,9 @@ function create(env) {
         if (loading && cat.list.length === 0) {
             body.push(ui.row({ key: "cred-loading", gap: 8, align: "center" }, [ui.loader({ size: 14 }), ui.text("Loading credentials", T.weak)]));
         }
-        if (cat.tag === "ready" && cat.list.length === 0 && !s.add.open) {
-            body.push(ui.text("No credentials yet. Add one to run Claude Code, Codex, Gemini CLI or Grok Build from a board card.", T.weak));
-        }
-        const known = PROVIDER_ORDER.concat(cat.list.map((c) => c.provider).filter((p) => !PROVIDER_ORDER.includes(p)));
-        const seen = new Set();
-        for (const provider of known) {
-            if (seen.has(provider)) {
-                continue;
-            }
-            seen.add(provider);
-            const rows = cat.list.filter((c) => c.provider === provider);
-            if (rows.length > 0) {
-                body.push(group(provider, rows));
-            }
-        }
-        return ui.col({ key: "lever-credentials", w: "full", gap: 14, pb: 16 }, body);
+        body.push(section("logins", "Logins", cat.list.filter((c) => c.kind === "subscription"), "No logins yet. Add one so an agent can run on it.", now));
+        body.push(section("tokens", "API tokens", cat.list.filter((c) => c.kind === "api_key"), "No API tokens yet.", now));
+        return ui.col({ key: "lever-credentials", w: "full", gap: 18, pb: 16 }, body);
     }
 
     return { page, refresh };

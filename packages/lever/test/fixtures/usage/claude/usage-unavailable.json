@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "provider": "claude",
+    "tool": "claude",
+    "tool_version": "2.1.340",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Stream-JSON get_usage response when rate_limits_available is false.",
+    "basis": "made_from_recorded",
+    "expect": {
+      "state": "unavailable",
+      "figures": [],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-c1a000000003"
+  },
+  "stdout": "{\"type\":\"control_response\",\"response\":{\"request_id\":\"u1\",\"subtype\":\"success\",\"response\":{\"subscription_type\":\"<scrubbed>\",\"rate_limits_available\":false,\"rate_limits\":{}}}}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-c1a000000003"
+}

@@ -16,6 +16,7 @@ import { OpencodeAgent } from "./board/opencode.js"
 import { makeConnectorService } from "./connector/index.js"
 import { Lever, LeverError } from "./contract.js"
 import { makeCredentialService } from "./credential/index.js"
+import { makeUsageService } from "./usage/index.js"
 
 interface Instance {
   readonly directory: string
@@ -44,7 +45,8 @@ function makeShared() {
     notify,
     warn: (message, cause) => latest()?.warn(message, cause),
   })
-  return { instances, native, services: { board, credentials, connectors, notify } }
+  const usage = makeUsageService({ credentials, connectors, notify, warn: (message, cause) => latest()?.warn(message, cause) })
+  return { instances, native, services: { board, credentials, connectors, usage, notify } }
 }
 
 export default Plugin.define({

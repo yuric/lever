@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "provider": "claude",
+    "tool": "claude",
+    "tool_version": "2.1.340",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Stream-JSON get_usage response with hook noise, limits array, fractional offset reset times, and null cedar_ember.",
+    "basis": "made_from_recorded",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "5-hour session",
+          "kind": "limit",
+          "window": "five_hour",
+          "percent_used": 22.4,
+          "reset_at": "2026-12-10T01:00:00Z",
+          "value": null
+        },
+        {
+          "label": "Week, all models",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": 99.6,
+          "reset_at": "2026-12-14T05:59:59.779977Z",
+          "value": null
+        },
+        {
+          "label": "Sonnet",
+          "kind": "limit",
+          "window": "per_model",
+          "percent_used": 100,
+          "reset_at": "2026-12-14T05:59:59.780136Z",
+          "value": null
+        }
+      ],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-c1a000000001"
+  },
+  "stdout": "{\"type\":\"system\",\"subtype\":\"hook_started\"}\n{\"type\":\"system\",\"subtype\":\"hook_response\"}\n{\"type\":\"control_response\",\"response\":{\"request_id\":\"u1\",\"subtype\":\"success\",\"response\":{\"subscription_type\":\"<scrubbed>\",\"rate_limits_available\":true,\"rate_limits\":{\"five_hour\":{\"utilization\":22,\"utilization_precise\":22.4,\"resets_at\":\"2026-12-10T01:00:00+00:00\"},\"seven_day\":{\"utilization\":99,\"utilization_precise\":99.6,\"resets_at\":\"2026-12-14T05:59:59.779977+00:00\"},\"seven_day_sonnet\":null,\"seven_day_opus\":null,\"cedar_ember\":null,\"extra_usage\":{\"is_enabled\":false,\"monthly_limit\":null,\"used_credits\":null,\"utilization\":null},\"limits\":[{\"kind\":\"session\",\"group\":\"session\",\"percent\":22,\"percent_precise\":22.4,\"resets_at\":\"2026-12-10T01:00:00+00:00\",\"scope\":null},{\"kind\":\"weekly_all\",\"group\":\"weekly\",\"percent\":99,\"percent_precise\":99.6,\"resets_at\":\"2026-12-14T05:59:59.779977+00:00\",\"scope\":null},{\"kind\":\"weekly_scoped\",\"group\":\"weekly\",\"percent\":100,\"percent_precise\":100,\"resets_at\":\"2026-12-14T05:59:59.780136+00:00\",\"scope\":{\"model\":{\"id\":null,\"display_name\":\"Sonnet\"},\"surface\":null}}],\"model_scoped\":[{\"display_name\":\"Sonnet\",\"utilization\":100,\"resets_at\":\"2026-12-14T05:59:59.780136+00:00\"}]}}}}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-c1a000000001"
+}

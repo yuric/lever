@@ -17,6 +17,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Composer = ctx.GetService("Composer");
     const App = ctx.GetService("App");
     const Dialog = ctx.GetService("Dialog");
+    const Menu = ctx.GetService("Menu");
     const Layout = ctx.GetService("Layout");
     const System = ctx.GetService("System");
 
@@ -40,7 +41,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return "";
     }
 
-    const env = { ctx, ui, rpc, changed, Server, Dialog, Layout, System, I18n, App, directory };
+    const env = { ctx, ui, rpc, changed, Server, Dialog, Menu, Layout, System, I18n, App, directory };
     env.catalog = catalogModule.create(env);
     const board = boardModule.create(env);
     const boardView = boardViewModule.create(env, board);
@@ -72,7 +73,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return;
         }
         if (env.catalog.credentials.tag !== "idle") {
-            env.catalog.loadCredentials();
+            credentials.refresh();
         }
         if (board.state.open) {
             board.loadBoard(false);
@@ -116,7 +117,7 @@ module.exports = plugin.defineWindow((ctx) => {
         id: "open-credentials",
         title: "Lever: Credentials",
         description: "Provider logins and API keys that cards run under",
-        keywords: "lever credentials login api key subscription",
+        keywords: "lever credentials login api key subscription usage limits",
         group: "Lever",
         run: () => {
             Layout.OpenSettings("credentials");
@@ -128,7 +129,7 @@ module.exports = plugin.defineWindow((ctx) => {
         icon: "lock",
         title: "Credentials",
         description: "Provider logins and API keys Lever runs cards under",
-        entries: [{ id: "credentials", title: "Credentials", keywords: "lever login api key subscription claude codex gemini grok" }],
+        entries: [{ id: "credentials", title: "Credentials", keywords: "lever login api key subscription claude codex gemini antigravity grok usage limits" }],
         render: (view) => view.Memo("credentials", changed.Version(), () => credentials.page()),
     });
 });

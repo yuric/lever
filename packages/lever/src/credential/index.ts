@@ -10,7 +10,7 @@ import path from "node:path"
 import { Option, Schema } from "effect"
 import { Credential, LeverError, type CredentialService, type CredentialStatus, type LoginCommand, type Provider, type SpawnEnv } from "../contract.js"
 import { LeverPaths } from "../paths.js"
-import { engines, GOOGLE_SUBSCRIPTION_ENDED, type Engine } from "./engines.js"
+import { engineFor, HOME_PASSTHROUGH, type Engine } from "./engines.js"
 import { deleteKeychainItems, keychainServices, runCommand, searchPath, type CommandRunner } from "./system.js"
 import { accountEmail, verifyCredential, type Verdict } from "./verify.js"
 
@@ -33,8 +33,7 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
     async create(input) {
       const label = requireLabel(input.label)
       const secret = input.secret?.trim() || undefined
-      const engine = engines[input.provider]
-      if (input.provider === "google" && input.kind === "subscription") throw new LeverError("invalid", GOOGLE_SUBSCRIPTION_ENDED)
+      const engine = engineFor(input.provider, input.kind)
       if (input.kind === "api_key" && !secret) throw new LeverError("invalid", "an API key credential needs its key")
       if (input.kind === "subscription" && secret && !engine.tokenVar) {
         throw new LeverError("invalid", `${input.provider} subscriptions take no secret; sign in with the login command instead`)
@@ -65,7 +64,7 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
       const value = secret.trim()
       if (!value) throw new LeverError("invalid", "the secret is empty")
       const credential = await mustGet(id)
-      if (credential.kind === "subscription" && !engines[credential.provider].tokenVar) {
+      if (credential.kind === "subscription" && !engineFor(credential.provider, credential.kind).tokenVar) {
         throw new LeverError("invalid", `${credential.provider} subscriptions take no secret; sign in with the login command instead`)
       }
       await ensureDir(credential)
@@ -88,8 +87,8 @@ export function makeCredentialService(options: { run?: CommandRunner; platform?:
         provider: credential.provider,
         kind: credential.kind,
         dir: credential.configDir,
-        env: buildEnv(credential, secret),
-        tokenSupplied: credential.kind === "subscription" && engines[credential.provider].tokenVar !== undefined && secret !== undefined,
+        env: await buildEnv(credential, secret),
+        tokenSupplied: credential.kind === "subscription" && engineFor(credential.provider, credential.kind).tokenVar !== undefined && secret !== undefined,
         run,
         macos,
       })
@@ -129,14 +128,16 @@ function nextStatus(current: CredentialStatus, verdict: Verdict): CredentialStat
 // ─── Environment ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Scrub, then pin, then the secret, in that order. The token and key variables are also on the scrub lists (an
- * inherited one must never answer for us), so setting ours after the scrub is what makes ours win. USER and HOME stay
- * inherited: Claude Code files its keychain item under $USER.
+ * Scrub, then the engine's own settings, then pin, then the secret, in that order. The token and key variables are
+ * also on the scrub lists (an inherited one must never answer for us), so setting ours after the scrub is what makes
+ * ours win. USER stays inherited (Claude Code files its keychain item under $USER), and so does HOME, except for agy,
+ * whose config dir is HOME itself.
  */
-function buildEnv(credential: Credential, secret: string | undefined): SpawnEnv {
-  const engine = engines[credential.provider]
+async function buildEnv(credential: Credential, secret: string | undefined): Promise<SpawnEnv> {
+  const engine = engineFor(credential.provider, credential.kind)
   requirePinnable(credential.configDir, engine)
-  const env: SpawnEnv = { PATH: searchPath(), ...Object.fromEntries(engine.scrub.map((name) => [name, undefined])) }
+  const host = engine.configDirVar === "HOME" ? await hostConfig(os.homedir(), process.env) : {}
+  const env: SpawnEnv = { PATH: searchPath(), ...Object.fromEntries(engine.scrub.map((name) => [name, undefined])), ...host, ...engine.setEnv, ...engine.runEnv }
   env[engine.configDirVar] = credential.configDir
   if (credential.kind === "api_key") {
     if (!secret) throw new LeverError("invalid", "this API key credential has no key stored; set one first")
@@ -144,6 +145,25 @@ function buildEnv(credential: Credential, secret: string | undefined): SpawnEnv 
   }
   if (credential.kind === "subscription" && engine.tokenVar && secret) env[engine.tokenVar] = secret
   return env
+}
+
+/**
+ * For an engine that pins HOME (agy): the user's own config for the agent's own commands, so `git commit` in a card's
+ * worktree keeps the user's identity and npm, cargo, gh and docker keep theirs. A variable the parent already sets
+ * passes through untouched (the runner merges this over the parent's env). GIT_CONFIG_GLOBAL names one file, so it is
+ * set only when the user has a global git config, ~/.gitconfig first, else the XDG one; Leverage always names
+ * ~/.gitconfig, which loses an XDG-only config. (Git normally reads both; a user with both keeps only ~/.gitconfig.)
+ */
+export async function hostConfig(home: string, parent: Record<string, string | undefined>): Promise<SpawnEnv> {
+  const xdgConfig = parent.XDG_CONFIG_HOME || path.join(home, ".config")
+  const gitFiles = [path.join(home, ".gitconfig"), path.join(xdgConfig, "git", "config")]
+  const found = await Promise.all(gitFiles.map((file) => Bun.file(file).exists()))
+  const wanted: SpawnEnv = {
+    ...Object.fromEntries(Object.entries(HOME_PASSTHROUGH).map(([name, relative]) => [name, path.join(home, relative)])),
+    GH_CONFIG_DIR: path.join(xdgConfig, "gh"),
+    GIT_CONFIG_GLOBAL: gitFiles.find((_, index) => found[index]),
+  }
+  return Object.fromEntries(Object.entries(wanted).filter((entry) => entry[1] !== undefined && parent[entry[0]] === undefined))
 }
 
 /**
@@ -164,14 +184,14 @@ function requirePinnable(dir: string, engine: Engine) {
 // ─── Login command ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 function loginCommand(credential: Credential): LoginCommand {
-  const engine = engines[credential.provider]
-  if (!engine.login) throw new LeverError("invalid", GOOGLE_SUBSCRIPTION_ENDED)
+  const engine = engineFor(credential.provider, credential.kind)
+  if (!engine.login) throw new LeverError("invalid", `${engine.bin} has no sign-in; this credential runs on an API key`)
   requirePinnable(credential.configDir, engine)
   // Pre-filling the email makes picking the wrong one of two accounts in the browser harder.
   const email = credential.provider === "anthropic" && credential.accountEmail ? ["--email", credential.accountEmail] : []
-  const argv = [engine.bin, ...engine.login, ...email].map((arg) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : quote(arg)))
-  // Always quoted, even when it needs no quoting: one space in $HOME would otherwise split it.
-  const prefix = `${engine.configDirVar}=${quote(credential.configDir)}`
+  const argv = [engine.bin, ...engine.login, ...email].map(word)
+  // The dir is always quoted, even when it needs no quoting: one space in $HOME would otherwise split it.
+  const prefix = [`${engine.configDirVar}=${quote(credential.configDir)}`, ...Object.entries(engine.setEnv ?? {}).map(([name, value]) => `${name}=${word(value)}`)].join(" ")
   return { command: `${prefix} ${argv.join(" ")}`, note: loginNote(credential.provider, prefix) }
 }
 
@@ -185,11 +205,20 @@ function loginNote(provider: Provider, prefix: string) {
     )
   }
   if (provider === "openai") return "Run this in your own terminal and finish the ChatGPT sign-in in the browser, then press Verify. Codex keeps the login in this credential's own CODEX_HOME."
+  if (provider === "google") {
+    return (
+      "Run this in your own terminal and finish the Google sign-in in the browser, then press Verify. Antigravity keeps " +
+      "the login in this credential's own folder, not in your keychain or your own ~/.gemini. On a machine without a " +
+      `browser, run \`${prefix} agy login --no-browser\` instead and paste the code it asks for.`
+    )
+  }
   return `Run this in your own terminal and finish the sign-in in the browser, then press Verify. On a machine without a browser, run \`${prefix} grok login --device-auth\` instead.`
 }
 
 /** POSIX single quotes: `it's` becomes `'it'\''s'`. */
 const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+/** A shell word: as it is when nothing in it is special to a shell, else single-quoted. */
+const word = (value: string) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : quote(value))
 
 // ─── Delete ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 //

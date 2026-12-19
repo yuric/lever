@@ -8,16 +8,18 @@ const CONNECTOR_LABELS = Object.freeze({
     "claude-code": "Claude Code",
     codex: "Codex",
     gemini: "Gemini CLI",
+    antigravity: "Antigravity",
     grok: "Grok Build",
 });
 
 const PROVIDER_LABELS = Object.freeze({
     anthropic: "Anthropic (Claude)",
     openai: "OpenAI (Codex)",
-    google: "Google (Gemini)",
+    google: "Google (Gemini, Antigravity)",
     xai: "xAI (Grok)",
 });
 
+// The short names that head a provider's group on the Credentials page.
 const KIND_LABELS = Object.freeze({ subscription: "Subscription", api_key: "API key" });
 
 const T = Object.freeze({
@@ -107,16 +109,6 @@ function runVariant(state) {
     return "neutral";
 }
 
-function statusVariant(status) {
-    if (status === "active") {
-        return "success";
-    }
-    if (status === "expired") {
-        return "danger";
-    }
-    return "neutral";
-}
-
 module.exports = {
     CONNECTOR_LABELS,
     PROVIDER_LABELS,
@@ -128,5 +120,4 @@ module.exports = {
     banner,
     field,
     runVariant,
-    statusVariant,
 };

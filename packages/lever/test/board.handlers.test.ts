@@ -27,7 +27,8 @@ function services(overrides: Partial<Services> = {}) {
     warn: () => undefined,
     registry: BoardRuns.makeRegistry(),
   })
-  return { events, value: { board, credentials, connectors, notify, ...overrides } }
+  const usage = { list: async () => [], refresh: async () => [] }
+  return { events, value: { board, credentials, connectors, usage, notify, ...overrides } }
 }
 
 async function failure(effect: Effect.Effect<unknown, unknown>) {
@@ -88,7 +89,7 @@ describe("lever RPC handlers", () => {
     const handlers = makeHandlers(services().value, "/")
     const result = await Effect.runPromise(handlers["connectors.list"]({}, context))
     expect(result.connectors[0]).toEqual(OPENCODE)
-    expect(result.connectors.map((connector) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "grok"])
+    expect(result.connectors.map((connector) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
   })
 
   test("credential mutations notify the credentials scope", async () => {
@@ -99,6 +100,21 @@ describe("lever RPC handlers", () => {
     )
     expect(created.credential.provider).toBe("anthropic")
     expect(setup.events).toEqual([{ scope: "credentials" }])
+  })
+
+  test("credentials.usage lists stored readings, and reads now only when asked to refresh", async () => {
+    const calls: string[] = []
+    const reading = (credentialId: string) => ({ credentialId, state: "unsupported" as const, readAt: 1, limits: [], figures: [] })
+    const usage = {
+      list: async (ids?: readonly string[]) => (calls.push(`list ${ids}`), [reading("stored")]),
+      refresh: async (ids?: readonly string[]) => (calls.push(`refresh ${ids}`), [reading("fresh")]),
+    }
+    const handlers = makeHandlers(services({ usage }).value, "/")
+    const listed = await Effect.runPromise(handlers["credentials.usage"]({ ids: ["a"] }, context))
+    const refreshed = await Effect.runPromise(handlers["credentials.usage"]({ ids: ["a", "b"], refresh: true }, context))
+    expect(listed.usage.map((u) => u.credentialId)).toEqual(["stored"])
+    expect(refreshed.usage.map((u) => u.credentialId)).toEqual(["fresh"])
+    expect(calls).toEqual(["list a", "refresh a,b"])
   })
 
   test("board methods resolve the repository from the Location directory", async () => {

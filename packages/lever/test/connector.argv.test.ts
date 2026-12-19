@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { claude, codex, gemini, grok } from "../src/connector/index.js"
+import type { McpServer } from "../src/contract.js"
+import { antigravity, claude, codex, gemini, grok } from "../src/connector/index.js"
 import { CONTINUE_NOTE } from "../src/connector/gemini.js"
 
 const base = { cwd: "/work/wt", env: {}, prompt: "fix the bug" }
@@ -68,11 +69,59 @@ describe("grok argv", () => {
   })
 })
 
+describe("antigravity argv", () => {
+  test("fresh run", () => {
+    expect(antigravity.argv(base)).toEqual(["--print=fix the bug", "--output-format", "stream-json", "--dangerously-skip-permissions"])
+  })
+  test("model and resume by conversation id", () => {
+    const argv = antigravity.argv({ ...base, model: "gemini-3.1-pro-preview", resumeSessionId: "conversation-1" })
+    expect(argv).toContain("--model=gemini-3.1-pro-preview")
+    expect(argv).toContain("--conversation=conversation-1")
+    expect(argv[0]).toBe("--print=fix the bug")
+  })
+  test("a prompt starting with - is bound to --print=", () => {
+    // Measured on agy 1.6.1: `--print=--help me` reaches the model as `--help me`.
+    expect(antigravity.argv({ ...base, prompt: "--help me" })[0]).toBe("--print=--help me")
+  })
+})
+
+describe("antigravity mcpRegister", () => {
+  const server: McpServer = {
+    name: "lever",
+    command: "/Applications/Lever App.app/Contents/MacOS/lever",
+    args: ["board", "mcp", "--flag-like"],
+    env: { LEVER_HOME: "/Users/me/Library/Application Support/Lever Home", LEVER_AGENT_SOCKET: "/tmp/lv-x/agent.sock" },
+  }
+  test("flags before the name, `--` before the command, one -e per variable", () => {
+    // Run as-is against agy 1.6.1 with an empty HOME: "Added MCP server "lever" (stdio)", and mcp_config.json held
+    // exactly this command, args and env.
+    expect(antigravity.mcpRegister?.(server)).toEqual([
+      "mcp",
+      "add",
+      "-e",
+      "LEVER_HOME=/Users/me/Library/Application Support/Lever Home",
+      "-e",
+      "LEVER_AGENT_SOCKET=/tmp/lv-x/agent.sock",
+      "lever",
+      "--",
+      "/Applications/Lever App.app/Contents/MacOS/lever",
+      "board",
+      "mcp",
+      "--flag-like",
+    ])
+  })
+  test("no env, no -e", () => {
+    expect(antigravity.mcpRegister?.({ ...server, env: {}, args: [] })).toEqual(["mcp", "add", "lever", "--", server.command])
+  })
+})
+
 test("ids, providers and kinds", () => {
-  expect([claude, codex, gemini, grok].map((c) => [c.id, c.provider, [...c.kinds]])).toEqual([
-    ["claude-code", "anthropic", ["subscription", "api_key"]],
-    ["codex", "openai", ["subscription", "api_key"]],
-    ["gemini", "google", ["api_key"]],
-    ["grok", "xai", ["subscription", "api_key"]],
+  expect([claude, codex, gemini, antigravity, grok].map((c) => [c.id, c.provider, c.bin, [...c.kinds]])).toEqual([
+    ["claude-code", "anthropic", "claude", ["subscription", "api_key"]],
+    ["codex", "openai", "codex", ["subscription", "api_key"]],
+    ["gemini", "google", "gemini", ["api_key"]],
+    // Google subscriptions run Antigravity; Google keys run Gemini CLI.
+    ["antigravity", "google", "agy", ["subscription"]],
+    ["grok", "xai", "grok", ["subscription", "api_key"]],
   ])
 })

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "provider": "claude",
+    "tool": "claude",
+    "tool_version": "2.1.340",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Stream-JSON get_usage control_response error indicating signed-out account.",
+    "basis": "made_from_schema",
+    "expect": {
+      "state": "signed_out",
+      "figures": [],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-c1a000000004"
+  },
+  "stdout": "{\"type\":\"control_response\",\"response\":{\"request_id\":\"u1\",\"subtype\":\"error\",\"error\":\"Not logged in. Please run /login.\"}}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-c1a000000004"
+}

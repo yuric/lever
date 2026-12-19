@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "provider": "agy",
+    "tool": "agy",
+    "tool_version": "1.5.27",
+    "date": "2026-12-09",
+    "kind": "usage",
+    "shows": "Antigravity usage JSON skips disabled buckets and handles top-level groups fallback.",
+    "basis": "made_from_schema",
+    "expect": {
+      "state": "ok",
+      "figures": [
+        {
+          "label": "Weekly",
+          "kind": "limit",
+          "window": "weekly",
+          "percent_used": 50,
+          "reset_at": null,
+          "value": null
+        }
+      ],
+      "resets": null
+    },
+    "marker": "LVRG-REPLY-9e3100000002"
+  },
+  "stdout": "{\"status\":\"SUCCESS\",\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"name\":\"Weekly Limit Remaining\",\"window\":\"weekly\",\"remaining_fraction\":0.5},{\"id\":\"gemini-5h\",\"name\":\"Five Hour Limit Remaining\",\"window\":\"5h\",\"disabled\":true,\"remaining_fraction\":0.1}]}]}\n",
+  "stderr": "",
+  "exit_status": 0,
+  "marker": "LVRG-REPLY-9e3100000002"
+}

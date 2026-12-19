@@ -11,6 +11,7 @@ const TOKEN = "sk-ant-oat-lever-fake"
 
 const out = async (name: string, extra: Reply = {}): Promise<Reply> => ({ stdout: await fixture(name), ...extra })
 const err = async (name: string, extra: Reply = {}): Promise<Reply> => ({ stderr: await fixture(name), ...extra })
+const both = async (name: string, extra: Reply = {}): Promise<Reply> => ({ stdout: await fixture(`${name}.json`), stderr: await fixture(`${name}.stderr`), ...extra })
 const signedInClaudeJson = JSON.stringify({ oauthAccount: { emailAddress: "first@example.com", accountUuid: "0" } })
 
 type Case = {
@@ -69,7 +70,21 @@ const cases: Case[] = [
   { name: "codex key: no credential reached OpenAI", provider: "openai", kind: "api_key", secret: KEY, probe: await out("codex.exec.missing-bearer.jsonl", { exitCode: 1 }), ok: false, reason: "not_logged_in", probed: true },
   { name: "codex key: answers", provider: "openai", kind: "api_key", secret: KEY, probe: await out("codex.exec.ok.synthetic.jsonl"), ok: true, probed: true },
   { name: "codex key: exit 0 alone proves nothing", provider: "openai", kind: "api_key", secret: KEY, probe: { stdout: "", exitCode: 0 }, ok: false, reason: "unavailable", probed: true },
-  // ── google (api key only) ──
+  // ── google subscription: agy ──
+  { name: "agy: nothing signed in to this HOME (real 1.6.1, exit 1)", provider: "google", kind: "subscription", status: await err("agy.status.not-signed-in.stderr", { exitCode: 1 }), ok: false, reason: "not_logged_in", probed: false },
+  { name: "agy: an AGY_ADC_AUTH answers with gcloud's credentials instead", provider: "google", kind: "subscription", status: await err("agy.status.adc.stderr", { exitCode: 1 }), ok: false, reason: "wrong_auth", detail: /Application Default Credentials/, probed: false },
+  { name: "agy: exit 0 for a Gemini API key is not this Google sign-in", provider: "google", kind: "subscription", status: await out("agy.status.api-key.txt", { exitCode: 0 }), ok: false, reason: "wrong_auth", detail: /Gemini API key/, probed: false },
+  { name: "agy: settings select a Gemini API key that is not there", provider: "google", kind: "subscription", status: await err("agy.status.model-provider.stderr", { exitCode: 1 }), ok: false, reason: "wrong_auth", probed: false },
+  { name: "agy: signed in, live prompt answers SUCCESS", provider: "google", kind: "subscription", status: await out("agy.status.signed-in.synthetic.txt"), probe: await out("agy.probe.ok.stand-in.json"), ok: true, probed: true },
+  { name: "agy: exit 0 alone proves nothing; offline is inconclusive", provider: "google", kind: "subscription", status: await out("agy.status.signed-in.synthetic.txt"), probe: await both("agy.probe.offline", { exitCode: 3 }), ok: false, reason: "unavailable", detail: /network issue/, probed: true },
+  { name: "agy: the probe outlasting 30s (agy waiting on a browser sign-in) never expires", provider: "google", kind: "subscription", status: await out("agy.status.signed-in.synthetic.txt"), probe: { timedOut: true, exitCode: null }, ok: false, reason: "unavailable", probed: true },
+  { name: "agy: status hopeful, but the run asks for a new sign-in", provider: "google", kind: "subscription", status: await out("agy.status.signed-in.synthetic.txt"), probe: await both("agy.probe.signed-out", { exitCode: 1 }), ok: false, reason: "not_logged_in", probed: true },
+  { name: "agy: signed in, but Google refuses this account Antigravity", provider: "google", kind: "subscription", status: await out("agy.status.signed-in.synthetic.txt"), probe: { stdout: JSON.stringify({ status: "ERROR", response: "", error: "Personal plans are not allowed for this Google Account. Contact your administrator or choose another plan." }), exitCode: 1 }, ok: false, reason: "auth_failed", probed: true },
+  { name: "agy: a SUCCESS with no response is not an answer", provider: "google", kind: "subscription", status: await out("agy.status.signed-in.synthetic.txt"), probe: { stdout: JSON.stringify({ status: "SUCCESS" }) }, ok: false, reason: "unavailable", probed: true },
+  { name: "agy: a status that names Google's refusal says so", provider: "google", kind: "subscription", status: { stderr: "Error: This Google Account doesn't have access to Antigravity. If this is a work or school account, contact your administrator, or sign in with another account.\n", exitCode: 1 }, ok: false, reason: "auth_failed", detail: /refused it Antigravity/, probed: false },
+  { name: "agy: status prints something unknown", provider: "google", kind: "subscription", status: { stderr: "Error: something new\n", exitCode: 2 }, ok: false, reason: "unavailable", probed: false },
+  { name: "agy: binary missing", provider: "google", kind: "subscription", status: { missing: true, exitCode: null }, ok: false, reason: "unavailable", detail: /could not find the `agy` executable/, probed: false },
+  // ── google api key: Gemini CLI ──
   { name: "gemini key: refused key (JSON on stderr, stdout empty, exit 144)", provider: "google", kind: "api_key", secret: KEY, probe: await err("gemini.probe.invalid-key.stderr", { exitCode: 144 }), ok: false, reason: "auth_failed", probed: true },
   { name: "gemini key: no key reached the CLI", provider: "google", kind: "api_key", secret: KEY, probe: await err("gemini.probe.no-auth.stderr", { exitCode: 41 }), ok: false, reason: "not_logged_in", probed: true },
   { name: "gemini key: a Google account login answered instead", provider: "google", kind: "api_key", secret: KEY, probe: await err("gemini.probe.ineligible.synthetic.stderr", { exitCode: 1 }), ok: false, reason: "wrong_auth", probed: true },
@@ -117,14 +132,18 @@ describe("verify verdicts", () => {
     expect(await s.get(c.id)).toEqual(result.credential)
   })
 
-  test("a google subscription (only reachable by hand-editing) is unsupported and left untouched", async () => {
-    const fake = fakeRunner({})
-    const s = makeCredentialService({ run: fake.run, platform: "linux" })
-    const c = (await s.create({ provider: "google", kind: "api_key", label: "g", secret: KEY })).credential
-    await Bun.write(LeverPaths.credentialsFile(), JSON.stringify({ credentials: [{ ...c, kind: "subscription", status: "active" }] }))
-    const result = await s.verify(c.id)
-    expect(result).toMatchObject({ ok: false, reason: "unsupported", credential: { status: "active", lastReason: "unsupported" } })
-    expect(fake.calls).toEqual([])
+  test("a google subscription asks agy, in the credential's own HOME, and never the keychain", async () => {
+    const fake = fakeRunner({ status: await out("agy.status.signed-in.synthetic.txt"), probe: await out("agy.probe.ok.stand-in.json") })
+    const s = makeCredentialService({ run: fake.run, platform: "darwin" })
+    const c = (await s.create({ provider: "google", kind: "subscription", label: "g" })).credential
+    expect((await s.verify(c.id)).ok).toBe(true)
+    expect(fake.calls.map((call) => call.argv)).toEqual([
+      ["agy", "login", "--status"],
+      ["agy", "--print=Reply with the single word OK.", "--output-format", "json"],
+    ])
+    fake.calls.forEach((call) => expect(call.env).toMatchObject({ HOME: c.configDir, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1", BROWSER: "false" }))
+    // Leverage reports no Gemini account email, and neither does Lever.
+    expect((await s.get(c.id))?.accountEmail).toBeUndefined()
   })
 
   test("the secret never appears in a stored or returned detail, even when the CLI echoes it", async () => {

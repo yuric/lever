@@ -2,6 +2,21 @@
 // Credentials page. Neither call takes a directory: they are about the machine, not a project.
 // A load that fails keeps what was already shown and records why.
 
+// What "Add credential" offers, in the order the page lists it. A login runs a provider's own CLI
+// (Google's is Antigravity, `agy`); an API token is a metered key. `label` names the tool or provider.
+const LOGIN_CHOICES = Object.freeze([
+    Object.freeze({ provider: "anthropic", kind: "subscription", label: "Claude Code" }),
+    Object.freeze({ provider: "openai", kind: "subscription", label: "Codex" }),
+    Object.freeze({ provider: "google", kind: "subscription", label: "Antigravity" }),
+    Object.freeze({ provider: "xai", kind: "subscription", label: "Grok Build" }),
+]);
+const TOKEN_CHOICES = Object.freeze([
+    Object.freeze({ provider: "anthropic", kind: "api_key", label: "Anthropic" }),
+    Object.freeze({ provider: "openai", kind: "api_key", label: "OpenAI" }),
+    Object.freeze({ provider: "google", kind: "api_key", label: "Gemini" }),
+    Object.freeze({ provider: "xai", kind: "api_key", label: "xAI" }),
+]);
+
 function create(env) {
     const { rpc, changed } = env;
 
@@ -50,6 +65,12 @@ function create(env) {
         return connectors.list.find((c) => c.id === id) || null;
     }
 
+    /** The connector that runs a credential of this provider and kind (google: Antigravity for a login, Gemini CLI for a key). */
+    function connectorFor(provider, kind) {
+        const found = connectors.list.find((c) => c.provider === provider && Array.isArray(c.kinds) && c.kinds.includes(kind));
+        return found || null;
+    }
+
     /** Credentials this connector can run under: same provider, and a kind the connector supports. */
     function credentialsFor(connectorId) {
         const info = connector(connectorId);
@@ -67,8 +88,9 @@ function create(env) {
         loadCredentials: () => load(credentials),
         agentChoices,
         connector,
+        connectorFor,
         credentialsFor,
     };
 }
 
-module.exports = { create };
+module.exports = { create, LOGIN_CHOICES, TOKEN_CHOICES };
