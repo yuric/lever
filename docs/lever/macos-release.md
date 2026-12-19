@@ -79,7 +79,8 @@ started. A headless `--snap` can't do this: headless runs never start the server
 
 `.github/workflows/lever-build-macos.yml` builds each architecture on a GitHub-hosted runner of that
 architecture: `macos-26` for `arm64` and `macos-15-intel` for `x64`. `lever-release.yml` calls it with the
-version and passes the repository's secrets on. Each job:
+version and passes the repository's secrets on. With no Rust cache, the `arm64` job takes about 35 minutes and the
+`x64` job about 75, most of it the Cargo build. Each job:
 
 1. Builds with `package-macos.sh --only build`. No secret is in the environment and no signing keychain exists
    while the build's code (Cargo build scripts, Bun plugins) runs. The Rust build is cached per architecture
@@ -180,4 +181,6 @@ secrets is their first test. Check its log and open the downloaded `.dmg` on a M
 ## Not covered yet
 
 - **Universal app:** each architecture has its own download; there is no universal (`lipo`) build.
+- **Intel icon on macOS 26:** the `macos-15-intel` runner's Xcode can't compile the Liquid Glass `icon.icon`, so
+  `build-app.sh` keeps `icon.icns` in the Intel app, and an Intel Mac on macOS 26 shows the older icon.
 - **Updates:** self-update is off. Users download each new release.
