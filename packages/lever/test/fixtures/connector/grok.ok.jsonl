@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/work/project","session_id":"session-1","model":"grok-4.7","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Reply with the single word OK."}]},"session_id":"session-1"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"OK"}]},"session_id":"session-1"}
+{"type":"result","subtype":"success","duration_ms":5266,"duration_api_ms":5266,"is_error":false,"result":"OK","session_id":"session-1","request_id":"request-1","usage":{"inputTokens":25425,"outputTokens":31,"cacheReadTokens":10112,"cacheWriteTokens":0,"reasoningTokens":30}}

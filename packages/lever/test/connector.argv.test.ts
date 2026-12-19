@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test"
+import { claude, codex, gemini, grok } from "../src/connector/index.js"
+import { CONTINUE_NOTE } from "../src/connector/gemini.js"
+
+const base = { cwd: "/work/wt", env: {}, prompt: "fix the bug" }
+
+describe("claude argv", () => {
+  test("fresh run", () => {
+    expect(claude.argv(base)).toEqual(["-p", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions", "--", "fix the bug"])
+  })
+  test("model and resume", () => {
+    const argv = claude.argv({ ...base, model: "opus", resumeSessionId: "sess-1" })
+    expect(argv).toContain("--resume")
+    expect(argv[argv.indexOf("--resume") + 1]).toBe("sess-1")
+    expect(argv[argv.indexOf("--model") + 1]).toBe("opus")
+    expect(argv.at(-1)).toBe("fix the bug")
+  })
+  test("a prompt starting with - comes after --", () => {
+    const argv = claude.argv({ ...base, prompt: "--help me" })
+    expect(argv.slice(-2)).toEqual(["--", "--help me"])
+  })
+})
+
+describe("codex argv", () => {
+  test("fresh run", () => {
+    expect(codex.argv(base)).toEqual(["exec", "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-C", "/work/wt", "--", "fix the bug"])
+  })
+  test("resume uses `exec resume <id>`", () => {
+    const argv = codex.argv({ ...base, resumeSessionId: "thread-1", model: "gpt-5" })
+    expect(argv.slice(0, 2)).toEqual(["exec", "resume"])
+    expect(argv).not.toContain("-C")
+    expect(argv.slice(-3)).toEqual(["thread-1", "--", "fix the bug"])
+    expect(argv[argv.indexOf("--model") + 1]).toBe("gpt-5")
+  })
+  test("a prompt starting with - comes after --", () => {
+    expect(codex.argv({ ...base, prompt: "-rf" }).slice(-2)).toEqual(["--", "-rf"])
+    expect(codex.argv({ ...base, prompt: "-rf", resumeSessionId: "t" }).slice(-2)).toEqual(["--", "-rf"])
+  })
+})
+
+describe("gemini argv", () => {
+  test("fresh run", () => {
+    expect(gemini.argv(base)).toEqual(["--skip-trust", "--approval-mode", "yolo", "-o", "stream-json", "--prompt=fix the bug"])
+  })
+  test("follow-up starts a fresh session with a continue note", () => {
+    const argv = gemini.argv({ ...base, resumeSessionId: "ignored" })
+    expect(argv).not.toContain("--resume")
+    expect(argv.at(-1)).toBe(`--prompt=${CONTINUE_NOTE}fix the bug`)
+  })
+  test("model, and a prompt starting with - is bound to --prompt=", () => {
+    const argv = gemini.argv({ ...base, prompt: "-x", model: "gemini-3-pro" })
+    expect(argv[argv.indexOf("--model") + 1]).toBe("gemini-3-pro")
+    expect(argv.at(-1)).toBe("--prompt=-x")
+  })
+})
+
+describe("grok argv", () => {
+  test("fresh run", () => {
+    expect(grok.argv(base)).toEqual(["--single=fix the bug", "--output-format", "stream-json", "--always-approve"])
+  })
+  test("model and resume", () => {
+    const argv = grok.argv({ ...base, model: "grok-4.7", resumeSessionId: "s-1" })
+    expect(argv).toContain("--resume=s-1")
+    expect(argv).toContain("--model=grok-4.7")
+  })
+  test("a prompt starting with - is bound to --single=", () => {
+    expect(grok.argv({ ...base, prompt: "-p" })[0]).toBe("--single=-p")
+  })
+})
+
+test("ids, providers and kinds", () => {
+  expect([claude, codex, gemini, grok].map((c) => [c.id, c.provider, [...c.kinds]])).toEqual([
+    ["claude-code", "anthropic", ["subscription", "api_key"]],
+    ["codex", "openai", ["subscription", "api_key"]],
+    ["gemini", "google", ["api_key"]],
+    ["grok", "xai", ["subscription", "api_key"]],
+  ])
+})
