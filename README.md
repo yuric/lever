@@ -99,7 +99,7 @@ host replacements or redirect them.
 | JSON schemas (`opencode.ai/…/*.json`) | The `$schema` lines in config and theme files. | Never by Lever. Your editor may fetch them to validate the file. |
 | GitHub (`api.github.com`, `github.com/yuric/lever`) | The contributor count on the About page, and the Help, feedback and bug links. | When you open About, or press a link. |
 
-The Browse and Hex tips each link out (a Chrome Web Store listing and `anoma.ly/hex`) only if you press their button.
+The Browse tip links out (to a Chrome Web Store listing) only if you press its button.
 Self-update is off, so nothing checks a release feed.
 
 ## Credits and license
