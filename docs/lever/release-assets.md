@@ -29,11 +29,14 @@ server from that copy.
     `%LOCALAPPDATA%\Programs\Lever`.
   - It adds a Start menu entry named Lever and an uninstaller listed in Installed apps.
   - The publisher is shown as `Lever`.
-  - Its registry keys, install folder and app id are Lever's own, so it never replaces or removes an OpenCode
-    install on the same machine.
+  - Its registry keys, install folder and app id are Lever's own.
+  - It never migrates, replaces or removes an OpenCode install on the same machine. OpenCode's installer
+    migrates OpenCode's older Electron installs (`crates/win-install/src/win/electron.rs`); Lever's must not.
 - **Linux:**
-  - The package is named `lever-desktop` and installs a `Lever` desktop entry with Lever's icon.
-  - It puts nothing in OpenCode's paths, so it installs next to `opencode-desktop` without a conflict.
+  - The packages are the ones `packages/desktop/apps/desktop/scripts/package-linux.sh` makes for the stable
+    channel: package `lever`, with `/usr/bin/lever` and the bundled CLI in `/usr/share/lever/lever-cli`.
+  - It installs a `Lever` desktop entry with Lever's icon.
+  - It puts nothing in OpenCode's paths, so it installs next to OpenCode's desktop package without a conflict.
 
 ## Terminal CLI
 
