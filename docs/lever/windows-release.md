@@ -127,7 +127,8 @@ The setup itself makes no network requests. Self-update is off (`features/update
 `NO_RELEASE_FEED`): users download each release. The app's browser and office panes, on every
 platform, still download their engines from upstream's feeds
 (`https://opencode.ai/update/api/latest/{browser,office}-engine/opencode`, accepted on Windows only
-when signed by upstream's publisher) once the app is idle. A build can point them elsewhere, or turn
+when signed by upstream's publisher): the browser engine's job asks quietly once a launch is over
+(`crates/browser-pane/src/prefetch`). A build can point them elsewhere, or turn
 them off, with `OPENCODE_BROWSER_ENGINE_SOURCE` / `_TRUST` and `OPENCODE_OFFICE_ENGINE_SOURCE` /
 `_TRUST` at build time (`crates/browser-pane/src/source.rs`, `features/office/src/engine/source.rs`).
 
