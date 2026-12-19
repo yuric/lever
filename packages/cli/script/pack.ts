@@ -24,8 +24,9 @@ if (!nodeOnly) {
   await packDistribution({
     root,
     name: pkg.name,
-    command: "opencode",
-    legacyCommand: "opencode2",
+    // The command users run is `lever`; the compiled binary keeps its upstream name so target
+    // names and platform packages stay mergeable with OpenCode.
+    command: "lever",
     binary: "opencode",
     packagePrefix: "@opencode/cli-",
     archive: (target) => target.startsWith("linux-"),

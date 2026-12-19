@@ -17,6 +17,8 @@ export type Method = (typeof methods)[number]
 export type RunResult = { readonly type: "available" | "installed"; readonly version: string }
 export type CheckResult = RunResult | { readonly type: "unavailable"; readonly message: string }
 
+export const LEVER_UPDATES = "Lever updates come from github.com/yuric/lever. Self-update is off until Lever has its own release feed."
+
 export class UpgradeError extends Error {
   readonly title: string
   readonly detail: string
@@ -704,7 +706,20 @@ const make = Effect.gen(function* () {
     Effect.catch((error) => Effect.logWarning("update check failed", { error }).pipe(Effect.as(undefined))),
   )
 
-  return Service.of({ run, check, apply, method, managed, latest, upgrade, removal })
+  // Lever has no release feed yet, and must never download or install an OpenCode release: every
+  // self-update path is a no-op or a clear failure until Lever publishes its own feed.
+  // The OpenCode implementation above is kept so upstream merges stay clean.
+  void [run, check, apply, latest, upgrade]
+  return Service.of({
+    run: () => Effect.succeed(undefined),
+    check: () => Effect.succeed({ type: "unavailable" as const, message: LEVER_UPDATES }),
+    apply: () => Effect.fail(new Error(LEVER_UPDATES)),
+    method,
+    managed,
+    latest: () => Effect.fail(new Error(LEVER_UPDATES)),
+    upgrade: () => Effect.fail(new Error(LEVER_UPDATES)),
+    removal,
+  })
 })
 
 export const layer = Layer.effect(Service, make)
