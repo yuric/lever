@@ -15,7 +15,8 @@ Lever is a local AI coding IDE. Agents run on your machine with your permissions
 
 - **No sandbox.** OpenCode's permission prompts are a UX feature, not isolation. Board cards go further: each
   card's agent runs headless with its CLI's auto-approve flag (for example `--dangerously-skip-permissions` for
-  Claude Code), inside that card's own git worktree. The worktree limits where it starts, not what it can do.
+  Claude Code; OpenCode's own agent gets an allow-all permission rule on its card session), inside that card's own
+  git worktree. The worktree limits where it starts, not what it can do.
   Run Lever in a VM or container if you need real isolation.
 - **Credentials.** Each saved credential gets its own config directory under `~/.lever/credentials/<id>`
   (mode 0700). Subscription logins are created and kept by the provider's own CLI there. API keys and
