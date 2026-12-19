@@ -123,7 +123,7 @@ for _ in range(10):
     rpc("input", {"event": {"type": "wheel", "x": nav[0] + nav[2] / 2, "y": nav[1] + nav[3] / 2, "dy": -200}})
     time.sleep(0.3)
 rpc("input", {"event": {"type": "tap", "key": "settings-nav-lever.credentials"}})
-if not wait_text("No credentials yet", 30):
+if not wait_text("No logins yet", 30):
     fail("Settings → Credentials did not load", "credentials-failed.png")
 rpc("snap", {"path": f"{out}/credentials.png"})
 print("credentials: loaded (empty list from the server)")
