@@ -54,7 +54,12 @@ fn start_game(live: &mut Live, now: f64, tx: &mut Tx) {
     tx.focus("egg-game", false);
 }
 
+/// The egg is an OpenCode Easter egg (its pin board and lodger draw OpenCode's wordmark), and Lever's
+/// wordmark has no "e" hole to live in, so it never starts: the page keeps the plain wordmark.
+const LEVER_DISABLED: bool = true;
+
 fn ensure_live_at(s: &mut dyn EggHost, geo: Geo, now: f64) -> Option<&mut Live> {
+    if LEVER_DISABLED { return None; }
     if s.egg().live.is_none() {
         if !gpu::on_gpu() { return None; }
         let still = s.reduced_motion();
