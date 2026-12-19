@@ -16,6 +16,7 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${RUNNER_TEMP:-}" ] && [ -n "${GITHUB_ENV:-}" ] ||
   { echo "keychain-macos.sh runs on a GitHub Actions runner only" >&2; exit 1; }
 keychain=$RUNNER_TEMP/lever-signing.keychain-db
+certs=$(cd "$(dirname "$0")" && pwd)/certs
 
 case ${1:-} in
   import)
@@ -33,6 +34,11 @@ case ${1:-} in
     security import "$work/cert.p12" -k "$keychain" -f pkcs12 -P "${APPLE_DEVELOPER_ID_P12_PASSWORD:-}" \
       -T /usr/bin/codesign -T /usr/bin/security > /dev/null
     rm -f "$work/cert.p12"
+    # Apple's Developer ID intermediates, from apple.com/certificateauthority: the runner image may lack the one
+    # that issued this certificate (the original CA or G2), and without it codesign can't build the chain.
+    for ca in "$certs"/DeveloperIDCA.pem "$certs"/DeveloperIDG2CA.pem; do
+      security import "$ca" -k "$keychain" > /dev/null
+    done
     # codesign reaches the private key without a prompt.
     security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
     # codesign looks for the certificate's chain through the user's search list, so add this keychain to it.

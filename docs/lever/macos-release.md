@@ -155,12 +155,18 @@ notarizes, and the release notes say so.
 | `APPLE_NOTARY_KEY_ID` | that key's id | shown beside the key |
 | `APPLE_NOTARY_ISSUER_ID` | that key's issuer id | shown above the keys |
 
+`script/lever/set-macos-secrets.sh <DeveloperID.p12> <AuthKey_KEYID.p8> <issuer-id>` adds all five from the files
+on your Mac. It asks for the `.p12` password and prints no secret. It first checks that the password opens the
+`.p12` in a throwaway keychain and that the `.p12` holds a Developer ID Application identity. It also checks that
+Apple accepts the key with `notarytool history`.
+
 With them, each macOS job:
 
 1. Decodes the `.p12` into a file only the runner user can read, imports it into a keychain with a random password
    in `$RUNNER_TEMP`, adds that keychain to the search list, and sets `LEVER_SIGN_IDENTITY` to the identity's
-   SHA-1. The step fails if the `.p12` holds no valid Developer ID Application identity. If `codesign` can't build
-   the certificate's chain, export the `.p12` with the Developer ID intermediate certificate in it.
+   SHA-1. It also imports Apple's two Developer ID intermediate certificates from `script/lever/certs`, the
+   original CA and G2, so `codesign` can build the chain whichever one issued the certificate. The step fails if
+   the `.p12` holds no valid Developer ID Application identity.
 2. Signs as above, with `--timestamp`, and checks that each signature names a Developer ID Application authority
    and carries a timestamp.
 3. Notarizes with `notarize-macos.sh`: `xcrun notarytool submit --key --key-id --issuer --wait`, with the key
