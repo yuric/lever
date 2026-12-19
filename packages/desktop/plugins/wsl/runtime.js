@@ -176,6 +176,11 @@ function validVersion(version) {
     return version === "local" || (/^\d/.test(version) && /^[A-Za-z0-9.+-]+$/.test(version));
 }
 
+// Whether Lever publishes a Linux build the installer below can fetch. It does not yet: the
+// `install` script on `main` still installs OpenCode, so `app.js` stops before running it. A
+// `lever` already in the distro is still found. Set this to true once Lever publishes its own.
+runtime.INSTALL_PUBLISHED = false;
+
 // The managed CLI installer, which also puts it on the shell's PATH, then a check that what it
 // installed runs.
 runtime.installScript = function installScript(version) {

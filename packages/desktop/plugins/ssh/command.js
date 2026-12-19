@@ -514,6 +514,11 @@ command.latestMetadataUrl = function latestMetadataUrl(target) {
     return `https://registry.npmjs.org/@opencode/cli-${target}/latest`;
 };
 
+// Whether Lever publishes remote builds the installer below can download. It does not yet: the
+// archives it knows are OpenCode's, so `bootstrap.js` stops before using it. A `lever` already on
+// the host is still found and started. Set this to true once Lever publishes its own archives.
+command.INSTALL_PUBLISHED = false;
+
 // Installs the CLI from `url` into this app's own folder on the host, checking that it runs.
 command.installScript = function installScript(version, url) {
     const destination = command.quote(`.lever/desktop-ssh/${version}/lever`);

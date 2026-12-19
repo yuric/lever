@@ -154,6 +154,7 @@ function failed(s, i, reported, detail, failures) {
         code === "input" ||
         code === "platform" ||
         code === "unpublished" ||
+        code === "no-build" ||
         code === "host-key" ||
         code === "ssh-missing" ||
         (code === "service" && command.isPortInUse(detail))

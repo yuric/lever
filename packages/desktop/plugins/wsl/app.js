@@ -309,6 +309,10 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     async function installCli(distro, attempt) {
+        if (!runtime.INSTALL_PUBLISHED) {
+            dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.noBuild") });
+            return;
+        }
         const script = runtime.installScript(Server.Version() || "");
         if (!script) {
             dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.installOpencode") });
