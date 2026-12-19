@@ -139,7 +139,6 @@ host replacements or redirect them.
 | OpenCode Zen and Go (`opencode.ai/inference/…`) | The `opencode` and `opencode-go` model providers, including their free models. | Only if you connect or pick one of those providers. |
 | OpenCode Console (`opencode.ai/console`) | Sign-in, plus the Go allowance and Console budget views. | Only if you sign in to it. |
 | MCP OAuth client metadata (`opencode.ai/oauth/opencode/client.json`) | The client ID Lever presents when you sign in to a remote MCP server. The MCP server fetches it, not Lever. | When you sign in to an MCP server that accepts client ID metadata. |
-| Browser and office engine downloads (`opencode.ai/update/api/<channel>/browser-engine/opencode` and `…/office-engine/opencode`) | The desktop's built-in browser engine and the Word, Excel and PowerPoint viewer. | The first time you open the browser pane, or a `.docx`, `.xlsx` or `.pptx` file, in a build that includes the engine. |
 | JSON schemas (`opencode.ai/…/*.json`) | The `$schema` lines in config and theme files. | Never by Lever. Your editor may fetch them to validate the file. |
 | GitHub (`api.github.com`, `github.com/yuric/lever`) | The contributor count on the About page, and the Help, feedback and bug links. | When you open About, or press a link. |
 

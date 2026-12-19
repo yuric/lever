@@ -43,24 +43,26 @@ pub const TRUST: &str = match option_env!("OPENCODE_OFFICE_ENGINE_TRUST") {
     None => DEV_TRUST,
 };
 
+// Lever publishes no office engine, so no channel has a feed: a build that should offer one sets
+// OPENCODE_OFFICE_ENGINE_SOURCE and its trust rule. Upstream's channels read OpenCode's own feed.
 const RELEASE_SOURCE: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
     Some(ch) if matches!(ch.as_bytes(), b"stable" | b"latest") => {
-        "https://opencode.ai/update/api/latest/office-engine/opencode"
+        ""
     }
     Some(ch) if matches!(ch.as_bytes(), b"dev") => {
-        "https://opencode.ai/update/api/dev/office-engine/opencode"
+        ""
     }
     Some(ch) if matches!(ch.as_bytes(), b"beta") => "",
     None => {
         if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/office-engine/opencode"
+            ""
         } else {
             ""
         }
     }
     Some(ch) if matches!(ch.as_bytes(), b"" | b"local") => {
         if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/office-engine/opencode"
+            ""
         } else {
             ""
         }
