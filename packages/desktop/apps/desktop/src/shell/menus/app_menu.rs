@@ -19,7 +19,8 @@ const KEY: &str = "app-menu";
 /// The menu's width (`.desktop-app-menu`).
 const W: f32 = 160.0;
 
-/// Help › Share feedback and Report a bug. Lever's own issues, not upstream OpenCode's.
+/// Help › Documentation, Share feedback and Report a bug. Lever's own README and issues, not upstream OpenCode's.
+pub(crate) const DOCS_URL: &str = "https://github.com/yuric/lever#readme";
 pub(crate) const FEEDBACK_URL: &str = "https://github.com/yuric/lever/issues/new?labels=feedback";
 pub(crate) const BUG_URL: &str = "https://github.com/yuric/lever/issues/new?labels=bug";
 
@@ -132,8 +133,7 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         it(opencode_i18n::key!("desktop.menu.closeWindow"), Act::CloseWindow, Keys::None),
     ]),
     ("Help", opencode_i18n::key!("desktop.menu.help"), &[
-        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://opencode.ai/docs"), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open(DOCS_URL), Keys::None),
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
         it(opencode_i18n::key!("plugin.updater.menu.check"), Act::CheckForUpdates, Keys::None),
         None,

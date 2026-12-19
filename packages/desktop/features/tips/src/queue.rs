@@ -23,17 +23,16 @@ const STARTUP_EPS: f64 = 1e-3;
 pub enum Tip {
     Browse,
     Hex,
-    Mobile,
 }
 
-pub const TIPS: [Tip; 3] = [Tip::Browse, Tip::Hex, Tip::Mobile];
+/// Desktop's third tip, "Continue on your phone", is gone: Lever has no phone app.
+pub const TIPS: [Tip; 2] = [Tip::Browse, Tip::Hex];
 
 impl Tip {
     pub fn id(self) -> &'static str {
         match self {
             Tip::Browse => "browse",
             Tip::Hex => "hex",
-            Tip::Mobile => "mobile",
         }
     }
 
@@ -41,7 +40,6 @@ impl Tip {
         match self {
             Tip::Browse => opencode_i18n::t!("tips.browse.title"),
             Tip::Hex => opencode_i18n::t!("tips.hex.title"),
-            Tip::Mobile => opencode_i18n::t!("rune.tips.mobile.title"),
         }
     }
 
@@ -49,13 +47,12 @@ impl Tip {
         match self {
             Tip::Browse => opencode_i18n::t!("tips.browse.description"),
             Tip::Hex => opencode_i18n::t!("tips.hex.description"),
-            Tip::Mobile => opencode_i18n::t!("rune.tips.mobile.description"),
         }
     }
 
     pub fn install(self) -> &'static str {
         match self {
-            Tip::Browse | Tip::Mobile => opencode_i18n::t!("tips.browse.install"),
+            Tip::Browse => opencode_i18n::t!("tips.browse.install"),
             Tip::Hex => opencode_i18n::t!("tips.hex.install"),
         }
     }
@@ -66,17 +63,14 @@ impl Tip {
             Tip::Browse => "https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg?utm_source=opencode-desktop&utm_campaign=tip-browse",
             // anoma.ly/hex 404s with a query string; the trailing slash is required.
             Tip::Hex => "https://anoma.ly/hex/?utm_source=opencode-desktop&utm_campaign=tip-hex",
-            Tip::Mobile => "https://opencode.ai/mobile?utm_source=opencode-desktop&utm_campaign=tip-mobile",
         }
     }
 
-    /// Desktop has no local install check for the phone app.
     /// Matches `packages/app/src/tips/model.ts` (`#64583` suppresses Hex on `(hover: none)` devices).
     fn applies(self, installed: &Installed) -> bool {
         match self {
             Tip::Browse => !installed.browse,
             Tip::Hex => !installed.touch && installed.hex == Some(false),
-            Tip::Mobile => !installed.touch && !cfg!(target_arch = "wasm32"),
         }
     }
 }
@@ -317,7 +311,7 @@ fn polled(state: &mut State, poll: Poll<'_>) -> Vec<Effect> {
                 *phase = Phase::Idle;
                 return effects;
             }
-            // A dismissed Browse tip can leave Mobile next while the higher-priority Hex check is pending.
+            // Browse shows at once; any later tip waits for the higher-priority Hex check.
             if selected != Some(Tip::Browse) && !poll.touch && poll.hex_installed.is_none() {
                 return effects;
             }
