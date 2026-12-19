@@ -1,0 +1,126 @@
+name: lever-release
+
+# Builds the unsigned macOS (Apple Silicon) Lever.app and the standalone `lever` CLI with
+# script/lever/package-macos.sh. A pushed version tag (v0.1.0) also opens a draft GitHub release with
+# them attached; a manual run only builds and keeps the files as a workflow artifact.
+# See docs/lever/macos-release.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp (for example 0.1.0). A manual run never creates a release."
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lever-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 180
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        name: Resolve the version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=${INPUT_VERSION:-${REF_NAME#v}}
+          printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || {
+            echo "::error::'$version' is not a version (tags look like v0.1.0)"
+            exit 1
+          }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the Rust toolchain
+        working-directory: packages/desktop
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop -> target
+          key: lever-release-thin
+      - run: bun install --frozen-lockfile
+      - name: Build Lever.app and the CLI
+        env:
+          LEVER_VERSION: ${{ steps.version.outputs.version }}
+          CARGO_INCREMENTAL: "0"
+        run: script/lever/package-macos.sh "$RUNNER_TEMP/lever"
+      - name: Smoke-test the app headless
+        env:
+          OPENCODE_RUNE_SMOKE_HEADLESS: "1"
+        run: packages/desktop/apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/lever/Lever.app"
+      - name: Check the app starts its own server from the bundled CLI
+        run: script/lever/verify-macos-app.sh "$RUNNER_TEMP/lever/Lever.app" "$RUNNER_TEMP/verify"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lever-macos-arm64
+          path: |
+            ${{ runner.temp }}/lever/Lever-*-macos-arm64.zip
+            ${{ runner.temp }}/lever/lever-*-darwin-arm64.tar.gz
+            ${{ runner.temp }}/lever/SHA256SUMS.txt
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lever-macos-verify
+          path: ${{ runner.temp }}/verify
+          retention-days: 7
+          if-no-files-found: ignore
+
+  release:
+    needs: macos
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lever-macos-arm64
+          path: release
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.macos.outputs.version }}
+        run: |
+          cat > notes.md <<EOF
+          Lever $VERSION for macOS on Apple Silicon (M1 or later, macOS 13 or later).
+
+          - \`Lever-$VERSION-macos-arm64.zip\`: the desktop app. It has the \`lever\` CLI inside and starts its own server.
+          - \`lever-$VERSION-darwin-arm64.tar.gz\`: the \`lever\` terminal CLI on its own.
+
+          **This build is not signed with an Apple Developer ID or notarized.** After unzipping it and moving
+          Lever.app to Applications, clear the quarantine flag once so Gatekeeper lets it open:
+
+          \`\`\`bash
+          xattr -dr com.apple.quarantine /Applications/Lever.app
+          \`\`\`
+
+          See the README's Install section. Linux and Windows: run Lever from source for now.
+          EOF
+          files=(release/*)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "Lever $VERSION" --notes-file notes.md
+          fi
