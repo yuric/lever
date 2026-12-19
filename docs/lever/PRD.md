@@ -13,20 +13,23 @@ measuring each CLI's behaviour with isolated config directories.
    OpenCode is credited and its MIT license kept. Lever is not affiliated with the OpenCode team.
 2. **Credentials.** Several credentials per provider, subscription or API key, each isolated in its own
    config dir. Sign in with a printed command, verify, rename, delete safely. A Google subscription signs in
-   and runs through Google's Antigravity CLI (`agy`); a Google API key runs Gemini CLI.
+   and runs through Google's Antigravity CLI (`agy`); a Google API key runs Gemini CLI. Each subscription shows
+   how much of its limits it has used (5-hour, weekly, per model), read through its own CLI, never by calling a
+   provider API with a lifted token.
 3. **Connectors.** One small adapter per CLI: build argv, parse its JSON stream into normalized `RunEvent`s,
    detect the binary. A runner spawns it in a directory with a credential's environment.
 4. **Board.** Columns To do, In progress, In review, Done. A card has a title, description and agent choice.
    Start creates a worktree and branch `lever/<id>-<slug>`, runs the agent there and moves the card to
    In progress. When the run ends the card moves to In review. Follow-up, stop, view log, view diff,
    delete card (optionally removing its worktree).
-5. **Desktop.** A Board dialog (titlebar button and command) and a Credentials page in Settings.
+5. **Desktop.** A Board dialog (titlebar button and command) and a Credentials page in Settings, with logins and
+   API tokens grouped by provider and a usage meter per subscription.
 6. **Branding.** The user-facing product is Lever: binary `lever`, app name, window title, icon, data dirs
    separate from any OpenCode install.
 
 ## Non-goals (this part)
 
-Remote runs, PR creation and merge, usage/quota meters, team sync, npm/Homebrew releases, TUI board.
+Remote runs, PR creation and merge, team sync, npm/Homebrew releases, TUI board.
 
 ## Architecture
 
