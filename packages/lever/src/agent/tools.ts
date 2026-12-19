@@ -50,6 +50,11 @@ export interface AgentTool {
   readonly inputSchema: JsonSchema.JsonSchema
   /** Reads only. MCP announces it as `readOnlyHint`; OpenCode may repeat it on a Code Mode resume. */
   readonly readOnly: boolean
+  /**
+   * Starts, stops or deletes an agent's work. In an OpenCode chat it asks the person first (see native.ts); a board
+   * run's own session allows everything, so its agent is not held up.
+   */
+  readonly asks: boolean
   /** Decodes `input` and runs the tool. Expected failures are `LeverError`s. */
   call(input: unknown, caller: Caller): Promise<unknown>
 }
@@ -146,6 +151,7 @@ export function make(deps: Dependencies): AgentTool[] {
         "removeWorktree is true; its branch is always kept. You cannot delete your own card.",
       input: Schema.Struct({ id, removeWorktree: Schema.optionalKey(Schema.Boolean) }),
       readOnly: false,
+      asks: true,
       run: async (input, caller) => {
         await refuseOwn(input.id, caller, "delete")
         return { deleted: await board.remove(caller.directory, { id: input.id, removeWorktree: input.removeWorktree ?? false }) }
@@ -160,6 +166,7 @@ export function make(deps: Dependencies): AgentTool[] {
         "card's title and description. Returns once the agent is running; follow it with lever_card and lever_card_log.",
       input: Schema.Struct({ id, prompt: Schema.optionalKey(Schema.String), agent: Schema.optionalKey(agent) }),
       readOnly: false,
+      asks: true,
       run: (input, caller) => board.start(caller.directory, input),
     }),
     define({
@@ -167,6 +174,7 @@ export function make(deps: Dependencies): AgentTool[] {
       description: "Give a card whose agent has finished a new prompt, resuming the same agent session in the same worktree.",
       input: Schema.Struct({ id, prompt: Schema.String }),
       readOnly: false,
+      asks: true,
       run: (input, caller) => board.followUp(caller.directory, input),
     }),
     define({
@@ -174,6 +182,7 @@ export function make(deps: Dependencies): AgentTool[] {
       description: "Stop a card's running agent; the card moves to In review. You cannot stop your own card.",
       input: Schema.Struct({ id }),
       readOnly: false,
+      asks: true,
       run: async (input, caller) => {
         await refuseOwn(input.id, caller, "stop")
         return { card: await board.stop(caller.directory, input.id) }
@@ -269,6 +278,7 @@ function define<S extends Schema.ConstraintDecoder<unknown> & Schema.Top & { rea
   readonly description: string
   readonly input: S
   readonly readOnly: boolean
+  readonly asks?: boolean
   readonly run: (input: S["Type"], caller: Caller) => Promise<unknown>
 }): AgentTool {
   const decode = Schema.decodeUnknownResult(tool.input)
@@ -281,6 +291,7 @@ function define<S extends Schema.ConstraintDecoder<unknown> & Schema.Top & { rea
         ? { type: "object", properties: {}, additionalProperties: false }
         : Schema.toJsonSchemaDocument(tool.input).schema,
     readOnly: tool.readOnly,
+    asks: tool.asks ?? false,
     call: async (input, caller) => {
       const decoded = decode(input ?? {})
       if (Result.isFailure(decoded)) throw new LeverError("invalid", `Invalid arguments for ${NAMESPACE}_${tool.name}: ${decoded.failure.message}`)

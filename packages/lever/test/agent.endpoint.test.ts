@@ -13,6 +13,7 @@ const where: AgentTool = {
   description: "The caller's directory.",
   inputSchema: { type: "object", properties: {} },
   readOnly: true,
+  asks: false,
   call: async (_, caller) => ({ directory: caller.directory }),
 }
 const gate = Promise.withResolvers<void>()
@@ -21,6 +22,7 @@ const slow: AgentTool = {
   description: "Answers once the test lets it.",
   inputSchema: { type: "object", properties: {} },
   readOnly: true,
+  asks: false,
   call: () => gate.promise.then(() => ({ done: true })),
 }
 const tools = [where, slow]

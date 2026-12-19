@@ -79,6 +79,11 @@ run tries again. A connector for another CLI that only reads servers from its ow
 - **No credential management.** No tool creates, signs in, re-keys, verifies or deletes a credential, and none
   returns a secret or a credential's config dir. The MCP config Lever writes or registers holds a command line
   and no secrets.
+- **A person is asked before work starts, stops or goes away.** In OpenCode, `lever_card_delete`,
+  `lever_card_start`, `lever_card_follow_up` and `lever_card_stop` go through OpenCode's permission prompt, as
+  OpenCode's own tools do: in your own chat the default rules ask you, and "Always allow" saves a rule for that tool
+  in the project. A board run's session allows everything, so the agent on a card is never held up by a prompt
+  nobody is watching; the CLIs ask, or not, by their own rules and run with their auto-approve flags.
 - **The same agents as the board's.** `lever_card_start` starts exactly what the board's own Start does: an
   official CLI under a saved credential, in the card's worktree, with its auto-approve flag. An agent can only
   choose among the credentials the user has saved.

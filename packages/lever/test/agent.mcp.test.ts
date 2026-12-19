@@ -8,6 +8,7 @@ const echo: AgentTool = {
   description: "Echo the input and the caller's directory.",
   inputSchema: { type: "object", properties: { say: { type: "string" } } },
   readOnly: true,
+  asks: false,
   call: async (input, caller) => ({ input, directory: caller.directory }),
 }
 const broken: AgentTool = {
@@ -15,6 +16,7 @@ const broken: AgentTool = {
   description: "Always fails.",
   inputSchema: { type: "object", properties: {} },
   readOnly: false,
+  asks: false,
   call: async () => Promise.reject(new LeverError("conflict", "Card card_1 is running")),
 }
 

@@ -15,6 +15,7 @@ import { Tool } from "@opencode/schema/tool"
 import { Effect, Result, Stream } from "effect"
 import { AgentCommand } from "./agent/command.js"
 import { AgentEndpoint } from "./agent/endpoint.js"
+import { AgentNative } from "./agent/native.js"
 import { AgentTools } from "./agent/tools.js"
 import { BoardService } from "./board/service.js"
 import { makeHandlers } from "./board/handlers.js"
@@ -69,7 +70,8 @@ export default Plugin.define({
     const lever = (shared ??= makeShared(ctx.app.version))
     const rpc = yield* ctx.rpc.register(Lever.Definition, makeHandlers(lever.services, ctx.location.directory)).pipe(Effect.orDie)
 
-    // The same tools the CLIs get over MCP, named lever_<name> here too. The caller is the calling session's directory.
+    // The same tools the CLIs get over MCP, named lever_<name> here too. The caller is the calling session's directory;
+    // starting, stopping and deleting work asks first in a person's own chat (see agent/native.ts).
     yield* ctx.tool.transform((editor) => {
       editor.namespace({ name: AgentTools.NAMESPACE, description: AgentTools.INSTRUCTIONS })
       lever.tools.forEach((tool) =>
@@ -78,18 +80,14 @@ export default Plugin.define({
           description: tool.description,
           input: tool.inputSchema,
           options: { namespace: AgentTools.NAMESPACE, ...(tool.readOnly ? { codemode: { idempotent: true } } : {}) },
-          execute: (input, context) =>
-            ctx.session.get({ sessionID: context.sessionID }).pipe(
-              Effect.mapError((cause) => new Tool.Error({ message: "Lever could not look up the calling session", error: cause })),
-              Effect.flatMap((session) =>
-                Effect.promise(() =>
-                  AgentTools.invoke(tool, input, { directory: path.join(session.location.directory, session.subpath ?? "") }),
-                ),
+          execute: AgentNative.execute(tool, {
+            directory: (sessionID) =>
+              ctx.session.get({ sessionID }).pipe(
+                Effect.map((session) => path.join(session.location.directory, session.subpath ?? "")),
+                Effect.mapError((cause) => new Tool.Error({ message: "Lever could not look up the calling session", error: cause })),
               ),
-              Effect.flatMap((result) =>
-                result.isError ? Effect.fail(new Tool.Error({ message: result.text })) : Effect.succeed({ content: result.text }),
-              ),
-            ),
+            assert: ctx.permission.assert,
+          }),
         }),
       )
     })
