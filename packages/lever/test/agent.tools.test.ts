@@ -18,6 +18,7 @@ async function setup(options: { usage?: UsageService } = {}) {
   const credentials = fakeCredentials([
     { ...credential("cred_claude", "anthropic"), accountEmail: "me@example.com", hasSecret: true, lastDetail: "probe said OK" },
     credential("cred_openai", "openai", "api_key"),
+    { ...credential("cred_router", "openrouter", "api_key"), hasSecret: true },
   ])
   const board = BoardService.make({
     credentials,
@@ -174,9 +175,12 @@ describe("agent tools", () => {
     const t = await setup()
     const connectors = (await t.ok("connectors", {})).connectors
     expect(connectors.map((connector: { id: string }) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
+    // OpenCode's own agent also runs on an OpenRouter API key.
+    expect(connectors[0]).toEqual({ id: "opencode", label: "OpenCode", provider: "openrouter", installed: true, kinds: ["api_key"] })
     expect((await t.ok("credentials", {})).credentials).toEqual([
       { id: "cred_claude", provider: "anthropic", kind: "subscription", label: "cred_claude", status: "active", email: "me@example.com" },
       { id: "cred_openai", provider: "openai", kind: "api_key", label: "cred_openai", status: "active", email: null },
+      { id: "cred_router", provider: "openrouter", kind: "api_key", label: "cred_router", status: "active", email: null },
     ])
     expect(t.tools.some((tool) => /secret|login|verify/.test(tool.name))).toBe(false)
   })

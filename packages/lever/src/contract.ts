@@ -8,10 +8,13 @@
  *   paths.ts             — Lever's on-disk layout under LEVER_HOME
  *   credential/**        — credentials: engines, store, spawn env, verify, login command, delete
  *   connector/**         — one connector per outside CLI: argv, line parser, detect; plus the process runner
- *   usage/**             — reads each subscription credential's usage limits through its own CLI
+ *   usage/**             — reads each subscription credential's usage limits through its own CLI, and each
+ *                          OpenRouter key's credits at OpenRouter's key endpoint
+ *   openrouter/**        — OpenRouter's key endpoint, and one OpenCode provider per OpenRouter credential
  *   agent/**             — the board as MCP tools for agents: socket endpoint, MCP handler, per-CLI wiring, bridge
  *   board/**             — cards, worktrees, runs, the native OpenCode agent, RPC handlers
- *   index.ts             — the server plugin that wires board + credential + connector + usage + agent into RPC
+ *   index.ts             — the server plugin that wires board + credential + connector + usage + agent into RPC,
+ *                          and the OpenRouter providers into OpenCode
  */
 export * as Lever from "./contract.js"
 
@@ -21,7 +24,13 @@ import { optional } from "@opencode/schema/schema"
 
 // ─── Providers and credentials ──────────────────────────────────────────────────────────────────────────────────────
 
-export const Provider = Schema.Literals(["anthropic", "openai", "google", "xai"])
+/**
+ * `openrouter` has API keys only and no official CLI: an OpenRouter key runs Lever's own OpenCode agent, through an
+ * OpenCode provider Lever registers for that credential (`lever-<credential id>`), the way Leverage runs API tokens
+ * through OpenCode. Lever checks the key and reads its credit use at OpenRouter's key endpoint (`GET /api/v1/key`),
+ * which is made for API keys; a subscription token is never sent anywhere.
+ */
+export const Provider = Schema.Literals(["anthropic", "openai", "google", "xai", "openrouter"])
 export type Provider = typeof Provider.Type
 
 /** `subscription`: the provider's own CLI login (or a `claude setup-token`). `api_key`: a metered key. */
@@ -96,7 +105,8 @@ export type UsageFigure = typeof UsageFigure.Type
  *   ok          — the CLI answered with figures (`limits` may still be empty when the plan has none)
  *   signed_out  — the CLI says nothing is signed in to this credential's config dir
  *   unavailable — could not find out (CLI missing, timeout, unparseable answer); never blanks other credentials
- *   unsupported — nothing to read: API keys are billed per token and publish no limit windows
+ *   unsupported — nothing to read: API keys are billed per token and publish no limit windows (OpenRouter keys are
+ *                 the exception: their key endpoint reports credits used against the key's own limit)
  */
 export const UsageState = Schema.Literals(["ok", "signed_out", "unavailable", "unsupported"])
 export type UsageState = typeof UsageState.Type
@@ -129,11 +139,14 @@ export type CliConnectorId = Exclude<ConnectorId, "opencode">
 export const ConnectorInfo = Schema.Struct({
   id: ConnectorId,
   label: Schema.String, // "Claude Code", "Codex", "Gemini CLI", "Antigravity", "Grok Build", "OpenCode"
-  provider: optional(Provider), // absent for opencode
+  provider: optional(Provider), // opencode: "openrouter", the only provider whose credentials it can run on
   installed: Schema.Boolean,
   version: optional(Schema.String),
   path: optional(Schema.String),
-  /** Credential kinds this connector can run under. Empty for opencode, which uses OpenCode's own providers. */
+  /**
+   * Credential kinds this connector can run under. opencode: `["api_key"]`, but a credential is optional there:
+   * without one it uses OpenCode's own providers.
+   */
   kinds: Schema.Array(CredentialKind),
 })
 export type ConnectorInfo = typeof ConnectorInfo.Type
@@ -201,8 +214,13 @@ export type CardStatus = typeof CardStatus.Type
 
 export const AgentChoice = Schema.Struct({
   connector: ConnectorId,
-  /** Required for every connector except `opencode`. Must match the connector's provider. */
+  /**
+   * Required for every connector except `opencode`. Must match the connector's provider. For `opencode` it is optional:
+   * an OpenRouter credential makes the card run on that key, and then `model` is required and is an OpenRouter model
+   * id such as `anthropic/claude-sonnet-4.5`.
+   */
   credentialId: optional(Schema.String),
+  /** The CLI's own model name, or for `opencode` without a credential an OpenCode `provider/model`. */
   model: optional(Schema.String),
 })
 export type AgentChoice = typeof AgentChoice.Type
@@ -387,6 +405,7 @@ export interface CredentialService {
   /**
    * The full environment a CLI needs to run as this credential and nobody else: pins the config dir, scrubs every
    * inherited variable that could outrank it, then sets the credential's own secret. Verify and runs share it.
+   * For an OpenRouter credential, which runs no CLI, it is just `{ OPENROUTER_API_KEY }`.
    */
   spawnEnv(id: string): Promise<SpawnEnv>
 }

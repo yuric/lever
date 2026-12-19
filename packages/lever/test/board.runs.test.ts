@@ -30,7 +30,13 @@ async function setup() {
   const warnings: unknown[] = []
   const registry = BoardRuns.makeRegistry()
   const board = BoardService.make({
-    credentials: fakeCredentials([credential("cred_claude", "anthropic"), credential("cred_openai", "openai")]),
+    credentials: fakeCredentials([
+      credential("cred_claude", "anthropic"),
+      credential("cred_openai", "openai"),
+      { ...credential("cred_router", "openrouter", "api_key"), hasSecret: true },
+      credential("cred_router_empty", "openrouter", "api_key"),
+      { ...credential("cred_router_sub", "openrouter", "subscription"), hasSecret: true },
+    ]),
     connectors: connectors.service,
     native: {
       start: async (input) => {
@@ -199,6 +205,51 @@ describe("card runs", () => {
     await t.settled(card.id)
     await t.board.followUp(t.root, { id: card.id, prompt: "again" })
     expect(t.natives[1].input.resumeSessionId).toBe("ses_native")
+  })
+
+  test("the native OpenCode agent on an OpenRouter key runs on that credential's provider", async () => {
+    const t = await setup()
+    const agent = { connector: "opencode", credentialId: "cred_router", model: " anthropic/claude-sonnet-4.5 " } as const
+    const card = await t.board.create(t.root, { title: "Routed", agent })
+    const started = await t.board.start(t.root, { id: card.id, prompt: "Do it" })
+    expect(t.natives[0].input).toEqual({
+      cwd: started.card.worktree!.path,
+      title: "Routed",
+      prompt: "Do it",
+      resumeSessionId: undefined,
+      model: "lever-cred_router/anthropic/claude-sonnet-4.5",
+    })
+    expect(started.run).toMatchObject({ connector: "opencode", credentialId: "cred_router", opencodeSessionId: "ses_native" })
+    // Nothing of the CLI path: no connector run, no spawn environment.
+    expect(t.connectors.runs).toHaveLength(0)
+    t.natives[0].run.end({ exitCode: null, ok: true, agentSessionId: "ses_native" })
+    await t.settled(card.id)
+    await t.board.followUp(t.root, { id: card.id, prompt: "again" })
+    expect(t.natives[1].input).toMatchObject({ resumeSessionId: "ses_native", model: "lever-cred_router/anthropic/claude-sonnet-4.5" })
+  })
+
+  test("OpenCode on a credential needs an OpenRouter API key with a key stored, and an OpenRouter model", async () => {
+    const t = await setup()
+    const refused = [
+      { agent: { connector: "opencode", credentialId: "cred_router" }, code: "invalid" },
+      { agent: { connector: "opencode", credentialId: "cred_router", model: "  " }, code: "invalid" },
+      { agent: { connector: "opencode", credentialId: "cred_claude", model: "anthropic/claude-sonnet-4.5" }, code: "invalid" },
+      { agent: { connector: "opencode", credentialId: "cred_router_sub", model: "anthropic/claude-sonnet-4.5" }, code: "invalid" },
+      { agent: { connector: "opencode", credentialId: "cred_router_empty", model: "anthropic/claude-sonnet-4.5" }, code: "invalid" },
+      { agent: { connector: "opencode", credentialId: "cred_gone", model: "anthropic/claude-sonnet-4.5" }, code: "not_found" },
+      // An OpenRouter key runs no CLI.
+      { agent: { connector: "claude-code", credentialId: "cred_router" }, code: "invalid" },
+    ] as const
+    for (const input of refused) {
+      const card = await t.board.create(t.root, { title: "Refused", agent: input.agent })
+      expect([input.agent, (await rejection(t.board.start(t.root, { id: card.id }))).code]).toEqual([input.agent, input.code])
+    }
+    expect((await rejection(t.board.start(t.root, { id: (await t.board.create(t.root, { title: "x", agent: refused[0].agent })).id }))).message).toBe(
+      "Pick an OpenRouter model for this card, such as anthropic/claude-sonnet-4.5",
+    )
+    expect((await t.board.get(t.root)).cards.every((candidate) => candidate.worktree === undefined)).toBe(true)
+    expect(t.natives).toHaveLength(0)
+    expect(t.connectors.runs).toHaveLength(0)
   })
 
   test("throttles change events while a run streams", async () => {

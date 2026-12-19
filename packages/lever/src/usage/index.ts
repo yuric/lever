@@ -1,7 +1,8 @@
 /**
  * Usage readings: how much of each subscription's limits a credential has used, asked of the provider's own CLI under
  * that credential's own config dir (never a direct API call with a lifted token). API keys are billed per token and
- * publish no limit windows, so they read as `unsupported` without starting anything.
+ * publish no limit windows, so they read as `unsupported` without starting anything. OpenRouter keys are the
+ * exception: OpenRouter's key endpoint, which is made for API keys, reports the credits a key used against its limit.
  *
  * Adapted from Leverage (MIT): UsageRead.swift (the read gate and per-read budget) and the readers in this folder.
  */
@@ -9,10 +10,12 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { CliConnectorId, ConnectorService, Credential, CredentialService, CredentialUsage, SpawnEnv, UsageService } from "../contract.js"
+import type { CliProvider } from "../credential/engines.js"
 import * as agy from "./agy.js"
 import * as claude from "./claude.js"
 import * as codex from "./codex.js"
 import * as grok from "./grok.js"
+import { OpenRouterUsage } from "./openrouter.js"
 import { label, unavailable, type Reading } from "./parse.js"
 import type { Spec } from "./proc.js"
 import * as store from "./store.js"
@@ -22,9 +25,11 @@ export const MAX_CONCURRENT_READS = 4
 /** A stored reading older than this is read again in the background. */
 export const STALE_MS = 9 * 60_000
 
+type CliCredential = Credential & { readonly provider: CliProvider }
+
 /** Everything a reader needs to run one CLI as one credential. */
 export interface Job {
-  readonly credential: Credential
+  readonly credential: CliCredential
   readonly spec: Omit<Spec, "args" | "stdin">
 }
 
@@ -39,10 +44,16 @@ export interface Deps {
   readonly now?: () => number
   readonly run?: Runner
   readonly timeoutMs?: number
+  /** OpenRouter's API root (openrouter/key.ts), pointed at a local stand-in. */
+  readonly openrouterURL?: string
 }
 
 /** The connector whose binary reads this credential's usage. */
-const CONNECTOR: Record<Credential["provider"], CliConnectorId> = { anthropic: "claude-code", openai: "codex", google: "antigravity", xai: "grok" }
+const CONNECTOR: Record<CliProvider, CliConnectorId> = { anthropic: "claude-code", openai: "codex", google: "antigravity", xai: "grok" }
+
+const runsCli = (credential: Credential): credential is CliCredential => credential.provider !== "openrouter"
+/** Subscriptions are read through their own CLI, OpenRouter keys at OpenRouter's key endpoint; other keys have nothing. */
+const readable = (credential: Credential) => credential.kind === "subscription" || credential.provider === "openrouter"
 
 export const defaultRun: Runner = ({ credential, spec }) => {
   switch (credential.provider) {
@@ -83,6 +94,11 @@ export function makeUsageService(deps: Deps): UsageService {
     let toolVersion: string | undefined
     const reading = await (async (): Promise<Reading> => {
       try {
+        if (!runsCli(credential)) {
+          const key = (await deps.credentials.spawnEnv(credential.id)).OPENROUTER_API_KEY
+          if (!key) return unavailable("This OpenRouter credential has no key stored.")
+          return await OpenRouterUsage.read(key, { baseURL: deps.openrouterURL, timeoutMs })
+        }
         const connector = deps.connectors.get(CONNECTOR[credential.provider])
         const found = await connector.detect()
         if (!found.installed || !found.path) return unavailable(`${connector.label} is not installed, so its usage cannot be read.`)
@@ -171,7 +187,7 @@ export function makeUsageService(deps: Deps): UsageService {
       const readings: CredentialUsage[] = []
       const stale: Credential[] = []
       for (const credential of credentials) {
-        if (credential.kind === "api_key") {
+        if (!readable(credential)) {
           readings.push(unsupported(credential))
           continue
         }
@@ -186,7 +202,7 @@ export function makeUsageService(deps: Deps): UsageService {
 
     async refresh(ids) {
       const credentials = await scoped(ids)
-      return Promise.all(credentials.map((credential) => (credential.kind === "api_key" ? unsupported(credential) : read(credential))))
+      return Promise.all(credentials.map((credential) => (readable(credential) ? read(credential) : unsupported(credential))))
     },
   }
 }

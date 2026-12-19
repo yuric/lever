@@ -1,6 +1,7 @@
 /**
  * The usage service and the process driver under it, against fake CLIs: small bash scripts that speak each provider's
- * protocol, so real process handling (spawn, stdin/stdout lines, timeout, process-group kill) is exercised.
+ * protocol, so real process handling (spawn, stdin/stdout lines, timeout, process-group kill) is exercised. OpenRouter
+ * keys are read from a local stand-in for OpenRouter's key endpoint instead.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
@@ -11,8 +12,10 @@ import { LeverError } from "../src/contract.js"
 import { LeverPaths } from "../src/paths.js"
 import { makeUsageService, MAX_CONCURRENT_READS, STALE_MS } from "../src/usage/index.js"
 import { isolatedHome, until } from "./fixtures/board/helpers.js"
+import { fakeOpenRouter, reply } from "./fixtures/openrouter/helpers.js"
 
 const home = isolatedHome()
+const openrouter = fakeOpenRouter()
 let dir: string
 let scripts: string
 beforeAll(async () => {
@@ -143,11 +146,13 @@ function credentialsOf(list: Credential[], modes: Record<string, string> = {}): 
     spawnEnv: async (id) => {
       const found = list.find((c) => c.id === id)
       if (!found) throw new LeverError("not_found", `no credential ${id}`)
+      if (found.provider === "openrouter") return { OPENROUTER_API_KEY: orKey(id) }
       return { LV_DIR: dir, LV_ID: id, LV_MODE: modes[id] ?? "ok", CODEX_HOME: found.configDir, ANTHROPIC_API_KEY: undefined }
     },
   }
 }
 
+const orKey = (id: string) => `sk-or-v1-fake-${id}`
 const lines = async (file: string) => ((await Bun.file(path.join(dir, file)).text().catch(() => "")) as string).split("\n").filter(Boolean)
 const started = (id: string) => lines("starts").then((all) => all.filter((l) => l === id).length)
 const alive = (pid: number) => {
@@ -174,6 +179,7 @@ function setup(list: Credential[], options: { modes?: Record<string, string>; in
     warn: (message) => void warnings.push(message),
     now: options.now,
     timeoutMs: options.timeoutMs,
+    openrouterURL: openrouter.url,
   })
   return { service, events, warnings, credentials }
 }
@@ -250,6 +256,39 @@ describe("reading through each CLI", () => {
     const [usage] = await setup([c], { installed: ["claude-code"] }).service.refresh()
     expect(usage).toMatchObject({ state: "unavailable", detail: "Fake antigravity is not installed, so its usage cannot be read." })
     expect(usage!.toolVersion).toBeUndefined()
+  })
+
+  test("OpenRouter keys are read at OpenRouter's key endpoint with their own key; nothing is started", async () => {
+    const c = credential("openrouter", "api_key")
+    const { service, events } = setup([c])
+    openrouter.reply = await reply("key-limited")
+    const [usage] = await service.refresh()
+    expect(usage).toMatchObject({ credentialId: c.id, state: "ok", limits: [{ label: "Credit limit", window: "spend", percent: 12.5 }] })
+    expect(usage!.figures).toEqual([{ label: "Credits used", value: "$12.50" }, { label: "Credits remaining", value: "$87.50" }])
+    expect(usage!.toolVersion).toBeUndefined()
+    expect(openrouter.requests).toEqual([{ method: "GET", path: "/api/v1/key", authorization: `Bearer ${orKey(c.id)}` }])
+    expect(await lines("starts")).toEqual([])
+    // Stored and listed like any reading, and the key is in neither.
+    expect(await service.list()).toEqual([usage!])
+    expect(await Bun.file(LeverPaths.usageFile()).text()).not.toContain(orKey(c.id))
+    expect(JSON.stringify(events)).not.toContain(orKey(c.id))
+  })
+
+  test("OpenRouter: a refused key is signed out, a 5xx or a timeout unavailable, and the last good limits stay", async () => {
+    const c = credential("openrouter", "api_key")
+    const { service } = setup([c], { timeoutMs: 200 })
+    openrouter.reply = await reply("key-unauthorized")
+    expect((await service.refresh())[0]).toMatchObject({ state: "signed_out", detail: "OpenRouter refused this credential's key (HTTP 401).", limits: [] })
+    openrouter.reply = { status: 403, body: { error: { code: 403, message: "Forbidden" } } }
+    expect((await service.refresh())[0]).toMatchObject({ state: "signed_out", detail: "OpenRouter refused this credential's key (HTTP 403)." })
+    openrouter.reply = { status: 502 }
+    expect((await service.refresh())[0]).toMatchObject({ state: "unavailable", detail: "OpenRouter usage could not be read: OpenRouter answered HTTP 502.", limits: [] })
+    openrouter.reply = "hang"
+    expect((await service.refresh())[0]).toMatchObject({ state: "unavailable", detail: "OpenRouter usage could not be read: OpenRouter did not answer within 0.2s." })
+    openrouter.reply = await reply("key-limited")
+    expect((await service.refresh())[0]!.state).toBe("ok")
+    openrouter.reply = { status: 502 }
+    expect((await service.refresh())[0]).toMatchObject({ state: "ok", detail: "OpenRouter usage could not be read: OpenRouter answered HTTP 502.", limits: [{ percent: 12.5 }] })
   })
 
   test("API keys are unsupported and nothing is started", async () => {

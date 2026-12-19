@@ -1,0 +1,5 @@
+{
+  "shows": "A key OpenRouter does not accept (ported from Leverage's usage-signed-out stand-in)",
+  "status": 401,
+  "body": { "error": { "code": 401, "message": "Unauthorized token" } }
+}

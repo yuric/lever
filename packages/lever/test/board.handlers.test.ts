@@ -4,7 +4,12 @@ import { LeverError } from "../src/contract.js"
 import { makeHandlers, OPENCODE, type Services } from "../src/board/handlers.js"
 import { BoardRuns } from "../src/board/runs.js"
 import { BoardService } from "../src/board/service.js"
+import { makeCredentialService } from "../src/credential/index.js"
+import { OpenRouterProvider } from "../src/openrouter/provider.js"
+import { makeUsageService } from "../src/usage/index.js"
 import { fakeConnectors, fakeCredentials, initRepo, isolatedHome, tempDir } from "./fixtures/board/helpers.js"
+import { fakeRunner } from "./fixtures/credential/helpers.js"
+import { fakeOpenRouter, reply } from "./fixtures/openrouter/helpers.js"
 
 isolatedHome()
 
@@ -85,9 +90,10 @@ describe("lever RPC handlers", () => {
     })
   })
 
-  test("connectors.list adds the built-in OpenCode agent", async () => {
+  test("connectors.list adds the built-in OpenCode agent, which also runs on an OpenRouter API key", async () => {
     const handlers = makeHandlers(services().value, "/")
     const result = await Effect.runPromise(handlers["connectors.list"]({}, context))
+    expect(result.connectors[0]).toEqual({ id: "opencode", label: "OpenCode", provider: "openrouter", installed: true, kinds: ["api_key"] })
     expect(result.connectors[0]).toEqual(OPENCODE)
     expect(result.connectors.map((connector) => connector.id)).toEqual(["opencode", "claude-code", "codex", "gemini", "antigravity", "grok"])
   })
@@ -128,5 +134,59 @@ describe("lever RPC handlers", () => {
     expect(listed.board.root).toBe(root)
     expect(listed.board.cards.map((card) => card.id)).toEqual([created.card.id])
     expect(setup.events).toEqual([{ scope: "board", root, cardId: created.card.id, runId: undefined }])
+  })
+})
+
+describe("an OpenRouter key over RPC", () => {
+  const endpoint = fakeOpenRouter()
+  const KEY = "sk-or-v1-lever-fake-not-a-key"
+  const OTHER = "sk-or-v1-lever-second-fake"
+
+  test("a create, rename or delete refreshes OpenCode's providers, and the key is in no answer or event", async () => {
+    const credentials = makeCredentialService({ run: fakeRunner({}).run, platform: "linux", openrouterURL: endpoint.url })
+    const reloads: string[] = []
+    const providers = OpenRouterProvider.make({ credentials, reload: () => void reloads.push("reload"), warn: () => undefined })
+    const refreshes: Promise<void>[] = []
+    const base = services({ credentials })
+    // As index.ts wires it: a notification of the credentials scope refreshes the providers.
+    const notify = (event: BoardService.Changed) => {
+      base.events.push(event)
+      if (event.scope === "credentials") refreshes.push(providers.refresh())
+    }
+    const usage = makeUsageService({ credentials, connectors: base.value.connectors, notify, warn: () => undefined, openrouterURL: endpoint.url })
+    const handlers = makeHandlers({ ...base.value, credentials, usage, notify }, "/")
+    const settled = async <A>(effect: Effect.Effect<A, unknown>) => {
+      const answer = await Effect.runPromise(effect)
+      await Promise.all(refreshes.splice(0))
+      return answer
+    }
+    endpoint.reply = await reply("key-limited")
+
+    const created = await settled(handlers["credentials.create"]({ provider: "openrouter", kind: "api_key", label: "Work", secret: KEY }, context))
+    const id = created.credential.id
+    expect(reloads).toHaveLength(1)
+    const answers: unknown[] = [
+      created,
+      await settled(handlers["credentials.list"]({}, context)),
+      await settled(handlers["credentials.verify"]({ id }, context)),
+      await settled(handlers["credentials.usage"]({ ids: [id], refresh: true }, context)),
+      await settled(handlers["connectors.list"]({}, context)),
+    ]
+    expect(reloads).toHaveLength(1)
+    // A new key changes nothing registered (the request hook reads the key), so only the rename reloads.
+    answers.push(await settled(handlers["credentials.setSecret"]({ id, secret: OTHER }, context)))
+    expect(reloads).toHaveLength(1)
+    answers.push(await settled(handlers["credentials.rename"]({ id, label: "Personal" }, context)))
+    expect(reloads).toHaveLength(2)
+    answers.push(await settled(handlers["credentials.delete"]({ id }, context)))
+    expect(reloads).toHaveLength(3)
+
+    expect(answers[2]).toMatchObject({ ok: true, credential: { status: "active" } })
+    expect(answers[3]).toMatchObject({ usage: [{ credentialId: id, state: "ok" }] })
+    // OpenRouter saw both keys; nothing Lever answered or published holds either.
+    expect(endpoint.requests.map((request) => request.authorization)).toEqual([`Bearer ${KEY}`, `Bearer ${KEY}`])
+    const published = JSON.stringify({ answers, events: base.events })
+    expect(published).not.toContain(KEY)
+    expect(published).not.toContain(OTHER)
   })
 })

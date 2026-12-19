@@ -65,9 +65,11 @@ const LOG_LIMIT_MAX = 500
 const id = Schema.String.annotate({ description: "The card's id (card_...), from lever_board." })
 const agent = AgentChoice.annotate({
   description:
-    "Who works on the card: connector `opencode` (OpenCode's own agent, no credential) or an official CLI " +
-    "(`claude-code`, `codex`, `gemini`, `antigravity`, `grok`) with the id of a saved credential of its provider. " +
-    "model is optional: provider/model for opencode, the CLI's own model name otherwise.",
+    "Who works on the card. Connector `opencode` is OpenCode's own agent: without a credential it uses OpenCode's " +
+    "own providers and model is an optional provider/model; with the id of a saved `openrouter` API key credential " +
+    "it runs on that key and model is required, an OpenRouter model id such as anthropic/claude-sonnet-4.5. Every " +
+    "other connector is an official CLI (`claude-code`, `codex`, `gemini`, `antigravity`, `grok`) and needs the id " +
+    "of a saved credential of its provider; model is optional there, the CLI's own model name.",
 })
 const status = CardStatus.annotate({ description: "The column: todo, in_progress, in_review or done." })
 
@@ -107,7 +109,7 @@ export function make(deps: Dependencies): AgentTool[] {
       name: "card_create",
       description:
         "Create a card, in To do unless you give a status. It does not run until lever_card_start. Without an " +
-        "agent it gets OpenCode's own agent.",
+        "agent it gets OpenCode's own agent on OpenCode's own providers.",
       input: Schema.Struct({
         title: Schema.String,
         description: Schema.optionalKey(Schema.String),
@@ -162,7 +164,8 @@ export function make(deps: Dependencies): AgentTool[] {
       description:
         "Start a card's agent in the card's own git worktree (made on first start, on branch lever/<id>-<slug>) " +
         "and move the card to In progress. agent, when given, is saved on the card first: this is how you pick the " +
-        "CLI and credential that work on it (see lever_connectors and lever_credentials). prompt defaults to the " +
+        "CLI and credential that work on it, or an OpenRouter key and model for OpenCode's own agent (see " +
+        "lever_connectors and lever_credentials). prompt defaults to the " +
         "card's title and description. Returns once the agent is running; follow it with lever_card and lever_card_log.",
       input: Schema.Struct({ id, prompt: Schema.optionalKey(Schema.String), agent: Schema.optionalKey(agent) }),
       readOnly: false,
@@ -220,8 +223,8 @@ export function make(deps: Dependencies): AgentTool[] {
     define({
       name: "connectors",
       description:
-        "The agents a card can run: OpenCode's own agent and each official CLI, with its provider, the credential " +
-        "kinds it accepts and whether it is installed.",
+        "The agents a card can run: OpenCode's own agent (which can also run on an OpenRouter API key) and each " +
+        "official CLI, with its provider, the credential kinds it accepts and whether it is installed.",
       input: Schema.Struct({}),
       readOnly: true,
       run: async () => ({ connectors: [OPENCODE, ...(await deps.connectors.list())] }),
@@ -229,8 +232,9 @@ export function make(deps: Dependencies): AgentTool[] {
     define({
       name: "credentials",
       description:
-        "The saved credentials a CLI agent can run under: id, provider, kind (subscription or api_key), label, " +
-        "status and account email. Secrets are never shown.",
+        "The saved credentials a card's agent can run under: id, provider, kind (subscription or api_key), label, " +
+        "status and account email. An `openrouter` key runs OpenCode's own agent; the others run their provider's " +
+        "CLI. Secrets are never shown.",
       input: Schema.Struct({}),
       readOnly: true,
       run: async () => ({
@@ -251,8 +255,9 @@ export function make(deps: Dependencies): AgentTool[] {
     define({
       name: "usage",
       description:
-        "Each subscription credential's usage limits as its own CLI reports them (share used, when it resets). " +
-        "Answers from the stored readings unless refresh is true, which reads them now and takes longer.",
+        "Each subscription credential's usage limits as its own CLI reports them (share used, when it resets), and " +
+        "each OpenRouter key's credits used against its own limit. Answers from the stored readings unless refresh " +
+        "is true, which reads them now and takes longer.",
       input: Schema.Struct({ ids: Schema.optionalKey(Schema.Array(Schema.String)), refresh: Schema.optionalKey(Schema.Boolean) }),
       readOnly: true,
       run: async (input) => ({ usage: input.refresh ? await usage.refresh(input.ids) : await usage.list(input.ids) }),
