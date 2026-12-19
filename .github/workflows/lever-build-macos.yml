@@ -59,22 +59,27 @@ jobs:
 
       - id: signing
         name: Choose how to sign
+        # The certificate, plus one way for notarytool to sign in: an App Store Connect API key or an Apple ID.
+        # Only whether each secret is set reaches this step ("set" or empty), never its value.
         env:
           HAS_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' }}
-          HAS_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY != '' }}
-          HAS_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID != '' }}
-          HAS_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID != '' }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY != '' && 'set' || '' }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID != '' && 'set' || '' }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID != '' && 'set' || '' }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID != '' && 'set' || '' }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD != '' && 'set' || '' }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID != '' && 'set' || '' }}
         run: |
-          missing=()
-          [ "$HAS_P12" = true ] || missing+=(APPLE_DEVELOPER_ID_P12)
-          [ "$HAS_NOTARY_KEY" = true ] || missing+=(APPLE_NOTARY_KEY)
-          [ "$HAS_NOTARY_KEY_ID" = true ] || missing+=(APPLE_NOTARY_KEY_ID)
-          [ "$HAS_NOTARY_ISSUER_ID" = true ] || missing+=(APPLE_NOTARY_ISSUER_ID)
-          case ${#missing[@]} in
-            0) mode=developer-id; echo "Signing with the Developer ID and notarizing" ;;
-            4) mode=ad-hoc; echo "No Developer ID secrets: signing ad-hoc, with the same steps, and not notarizing" ;;
-            *) echo "::error::Set all of the macOS signing secrets or none; missing: ${missing[*]}"; exit 1 ;;
-          esac
+          notary="$APPLE_NOTARY_KEY$APPLE_NOTARY_KEY_ID$APPLE_NOTARY_ISSUER_ID$APPLE_NOTARY_APPLE_ID$APPLE_NOTARY_PASSWORD$APPLE_NOTARY_TEAM_ID"
+          if [ "$HAS_P12" != true ] && [ -z "$notary" ]; then
+            mode=ad-hoc; echo "No Developer ID secrets: signing ad-hoc, with the same steps, and not notarizing"
+          elif [ "$HAS_P12" != true ]; then
+            echo "::error::Notary secrets are set but APPLE_DEVELOPER_ID_P12 is not: set all of them or none"; exit 1
+          elif ! why=$(script/lever/notarize-macos.sh --check 2>&1); then
+            echo "::error::APPLE_DEVELOPER_ID_P12 is set, but ${why#notarize-macos.sh: }"; exit 1
+          else
+            mode=developer-id; echo "Signing with the Developer ID and notarizing"
+          fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Import the Developer ID certificate into a temporary keychain
         if: steps.signing.outputs.mode == 'developer-id'
@@ -87,6 +92,9 @@ jobs:
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
         run: script/lever/package-macos.sh --arch "$ARCH" --only package "$RUNNER_TEMP/lever"
       - name: Delete the signing keychain
         if: always() && steps.signing.outputs.mode == 'developer-id'

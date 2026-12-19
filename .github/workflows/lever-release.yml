@@ -114,7 +114,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
-          SIGNED_MAC: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' && secrets.APPLE_NOTARY_KEY != '' }}
+          # With the certificate the Mac jobs notarize, or fail and leave no release.
+          SIGNED_MAC: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' }}
         run: |
           {
             echo "Lever $VERSION, the desktop app for macOS, Windows and Linux. Each download has the \`lever\` CLI inside."
