@@ -16,7 +16,8 @@ Lever is [OpenCode](https://github.com/anomalyco/opencode) plus three things:
 Lever uses your subscriptions the supported way: through each provider's own CLI and its own login. It never takes
 a subscription token and calls a provider API with it.
 
-> **Status:** early (v0.1). It runs from source on macOS and Linux. There are no packaged releases yet.
+> **Status:** early. The first release, [Lever 0.1.0](https://github.com/yuric/lever/releases/tag/lever-v0.1.0), is
+> for macOS on Apple Silicon. On Linux, run it from source.
 
 ## Install
 
@@ -62,8 +63,8 @@ bun install
 ```
 
 Desktop app. This builds the native app (the first build takes a few minutes) and opens it with the board and
-credentials plugins loaded. `OPENCODE_DESKTOP_CLI_DEV` tells it to run the Lever server from this checkout, since
-there is no packaged `lever` binary yet:
+credentials plugins loaded. `OPENCODE_DESKTOP_CLI_DEV` tells it to run the Lever server from this checkout, rather
+than an installed `lever`:
 
 ```bash
 cd packages/desktop
@@ -78,7 +79,8 @@ bun run dev serve
 ```
 
 Lever keeps its own data, config and state under `lever` directories (for example `~/.local/share/lever`), separate
-from any OpenCode install, and its board and credentials under `~/.lever`. Self-update is off: update with `git pull`.
+from any OpenCode install, and its board and credentials under `~/.lever`. Self-update is off: download a newer
+release, or `git pull` in a source checkout.
 
 ## Using the board
 
