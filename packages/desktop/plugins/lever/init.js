@@ -97,7 +97,8 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     // Board and Credentials are each one click away: in the titlebar (the sidebar's foot in the
-    // Sidebar layout), and labelled under the new-session composer, the screen Lever opens on.
+    // Sidebar layout), and labelled under the new-session composer. The slot makes Lever start before
+    // the first frame, so its titlebar items no longer arrive a frame late either.
     ctx.AddTitlebarItem({
         id: "board",
         show: () => ({ label: "Board", title: "Open the Lever board", icon: "task", pressed: board.state.open }),
@@ -113,11 +114,13 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddSlot({
         id: "shortcuts",
         at: "new-session.composer.after",
-        render: () =>
-            ui.row({ key: "lever-shortcuts", w: "full", gap: 4, align: "center" }, [
-                ui.button({ key: "lever-open-board", text: "Board", icon: "task", variant: "ghost-muted", size: "small", help: "Open the Lever board", onPress: () => board.open() }),
-                ui.button({ key: "lever-open-credentials", text: "Credentials", icon: "lock", variant: "ghost-muted", size: "small", help: "Provider logins and API keys", onPress: () => Layout.OpenSettings("credentials") }),
-            ]),
+        render: (view) =>
+            view.Memo("shortcuts", 0, () =>
+                ui.row({ key: "lever-shortcuts", w: "full", gap: 4, align: "center" }, [
+                    ui.button({ key: "lever-open-board", text: "Board", label: "Open the Lever board", help: "Open the Lever board", icon: "task", variant: "ghost-muted", size: "small", onPress: () => board.open() }),
+                    ui.button({ key: "lever-open-credentials", text: "Credentials", label: "Open Lever credentials", help: "Open Lever credentials", icon: "lock", variant: "ghost-muted", size: "small", onPress: () => Layout.OpenSettings("credentials") }),
+                ]),
+            ),
     });
 
     ctx.AddCommand({
