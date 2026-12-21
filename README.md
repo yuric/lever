@@ -96,10 +96,13 @@ release, or `git pull` in a source checkout.
 ## Using the board
 
 1. Open a project folder (a git repository) in Lever.
-2. **Settings → Credentials → Add credential.** Pick a provider and kind. For a subscription, Lever shows a
-   one-line sign-in command such as `CLAUDE_CONFIG_DIR='/Users/you/.lever/credentials/cred_…' claude auth login --claudeai`.
+2. **Credentials → Add credential.** Credentials is under the new-session box, at the top right of the window
+   (the lock; at the foot of the sidebar in the Sidebar layout), and in Settings. Pick a provider and kind.
+   For a subscription, Lever shows a one-line sign-in command such as
+   `CLAUDE_CONFIG_DIR='/Users/you/.lever/credentials/cred_…' claude auth login --claudeai`.
    Run it in your terminal, then press **Verify**.
-3. Open **Board** from the title bar. Add a card, pick an agent and a credential, press **Start**.
+3. Open the **Board**: under the new-session box, beside the lock, or with ⌘⇧K (Ctrl+Shift+K).
+   Add a card, pick an agent and a credential, press **Start**.
    The card moves to In progress, its agent runs in a fresh worktree, and when it finishes the card moves to
    In review with its log and diff.
 4. Send a follow-up, stop a run, open the worktree, or drag the card to Done.

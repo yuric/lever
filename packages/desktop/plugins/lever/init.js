@@ -1,4 +1,5 @@
-// Lever's desktop UI: the Board dialog (titlebar button and command) and Settings > Credentials.
+// Lever's desktop UI: the Board dialog and Settings > Credentials, each one click from the titlebar and from
+// under the new-session composer.
 // The server's `lever` RPC owns all data (`packages/lever/src/contract.ts`); this plugin calls it with
 // `Server.RpcAsync("lever", method, input, { directory })` and refetches on `rpc.lever.changed`.
 
@@ -95,10 +96,31 @@ module.exports = plugin.defineWindow((ctx) => {
         onDismiss: () => board.close(),
     });
 
+    // Board and Credentials are each one click away: in the titlebar (the sidebar's foot in the
+    // Sidebar layout), and labelled under the new-session composer. The slot makes Lever start before
+    // the first frame, so its titlebar items no longer arrive a frame late either.
     ctx.AddTitlebarItem({
         id: "board",
         show: () => ({ label: "Board", title: "Open the Lever board", icon: "task", pressed: board.state.open }),
         run: () => board.open(),
+    });
+
+    ctx.AddTitlebarItem({
+        id: "credentials",
+        show: () => ({ label: "Credentials", title: "Open Lever credentials", icon: "lock" }),
+        run: () => Layout.OpenSettings("credentials"),
+    });
+
+    ctx.AddSlot({
+        id: "shortcuts",
+        at: "new-session.composer.after",
+        render: (view) =>
+            view.Memo("shortcuts", 0, () =>
+                ui.row({ key: "lever-shortcuts", w: "full", gap: 4, align: "center" }, [
+                    ui.button({ key: "lever-open-board", text: "Board", label: "Open the Lever board", help: "Open the Lever board", icon: "task", variant: "ghost-muted", size: "small", onPress: () => board.open() }),
+                    ui.button({ key: "lever-open-credentials", text: "Credentials", label: "Open Lever credentials", help: "Open Lever credentials", icon: "lock", variant: "ghost-muted", size: "small", onPress: () => Layout.OpenSettings("credentials") }),
+                ]),
+            ),
     });
 
     ctx.AddCommand({

@@ -3,5 +3,5 @@ id = "lever"
 name = "Lever"
 version = "0.1.0"
 contract = "1.22"
-description = "Lever's Kanban board (a git worktree and an agent per card) and Settings > Credentials for the provider CLIs"
+description = "Lever's Kanban board (a git worktree and an agent per card) and Settings > Credentials for the provider CLIs, both one click from the titlebar and the new-session screen"
 capabilities = ["server-rpc"]
