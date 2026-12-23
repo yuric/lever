@@ -17,7 +17,7 @@ export type Method = (typeof methods)[number]
 export type RunResult = { readonly type: "available" | "installed"; readonly version: string }
 export type CheckResult = RunResult | { readonly type: "unavailable"; readonly message: string }
 
-export const LEVER_UPDATES = "Lever updates come from github.com/yuric/lever. Self-update is off until Lever has its own release feed."
+export const LEVER_UPDATES = "The lever CLI doesn't update itself. Download new versions from github.com/yuric/lever/releases."
 
 export class UpgradeError extends Error {
   readonly title: string
@@ -706,8 +706,8 @@ const make = Effect.gen(function* () {
     Effect.catch((error) => Effect.logWarning("update check failed", { error }).pipe(Effect.as(undefined))),
   )
 
-  // Lever has no release feed yet, and must never download or install an OpenCode release: every
-  // self-update path is a no-op or a clear failure until Lever publishes its own feed.
+  // Lever's release feed serves the Mac app only, and the CLI must never download or install an OpenCode
+  // release: every self-update path here is a no-op or a clear failure.
   // The OpenCode implementation above is kept so upstream merges stay clean.
   void [run, check, apply, latest, upgrade]
   return Service.of({

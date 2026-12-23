@@ -9,7 +9,7 @@ const whatsnew = {};
 // Bounds the changelog request, so a stalled connection never opens a dialog mid-session.
 whatsnew.TIMEOUT = 15;
 
-// Lever has no release feed yet; an empty URL skips the "What's new" fetch (OpenCode's changelog is not Lever's).
+// Lever publishes no changelog feed; an empty URL skips the "What's new" fetch (OpenCode's changelog is not Lever's).
 whatsnew.CHANGELOG_URL = "";
 
 const DONE = Object.freeze({ status: "done" });

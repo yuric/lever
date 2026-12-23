@@ -124,7 +124,7 @@ registered install holds, that holds another product's files, that is OpenCode's
 ## Network
 
 The setup itself makes no network requests. Self-update is off (`features/updater/src/host.rs`,
-`NO_RELEASE_FEED`): users download each release. The browser and office panes have no engine feed in Lever's
+`has_release_feed`) until the setup is signed: users download each release. The browser and office panes have no engine feed in Lever's
 builds on any platform (`crates/browser-pane/src/source.rs`, `features/office/src/engine/source.rs`), so the app
 never asks upstream's servers for one. A build that should offer an engine sets `OPENCODE_BROWSER_ENGINE_SOURCE` /
 `_TRUST` or `OPENCODE_OFFICE_ENGINE_SOURCE` / `_TRUST` when it is built.

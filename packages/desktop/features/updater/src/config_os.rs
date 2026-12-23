@@ -291,7 +291,7 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
     }
     let mut cfg = build_updater_config();
     cfg.updates_dir = Some(updates);
-    let feed = build_feed(&service, &cfg.feed_channel);
+    let feed = build_feed(&service);
     let transport: Arc<dyn Transport> = Arc::new(NetTrustTransport::new());
     let store: Arc<dyn UpdateStore> = Arc::new(OpenCodeUpdateStore);
     let hooks: Arc<dyn UpdateHooks> = Arc::new(OpenCodeUpdateHooks);
@@ -330,7 +330,8 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
                 let skip_gk = debug_skip_gatekeeper() && is_loopback_http(&service);
                 let mac_cfg = rune_update::macos::MacUpdateConfig {
                     warm: mac_warm_config(),
-                    legacy_stage_slug: Some("OpenCode-Rune".to_owned()),
+                    // Lever never staged under another name; OpenCode's own folder is not Lever's to sweep.
+                    legacy_stage_slug: None,
                     skip_gatekeeper: skip_gk,
                     require_gatekeeper: Some(!skip_gk),
                     auto_install_env: Some("OPENCODE_RUNE_AUTO_INSTALL_ON_READY".to_owned()),
@@ -341,8 +342,15 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
                         .to_owned(),
                     version_key: rune_update::macos::DEFAULT_VERSION_KEY.to_owned(),
                 };
-                rune_update::macos::MacPlatform::with_engine(&exe, cfg, mac_cfg, engine, hooks)
-                    .map(|p| Arc::new(p) as Arc<dyn Platform>)
+                let platform = rune_update::macos::MacPlatform::with_engine(&exe, cfg, mac_cfg, engine, hooks)?;
+                // A copy someone packaged themselves is also on the stable channel. Lever's team didn't sign it,
+                // so replacing it with the public release would throw their build away.
+                let ours = platform.bundle().team.as_deref() == Some(crate::config::MAC_SIGNING_TEAM);
+                if !ours && !is_loopback_http(&service) {
+                    opencode_kernel::diag_eprintln!("updater: off: this copy isn't signed by Lever's Apple team");
+                    return None;
+                }
+                Some(Arc::new(platform) as Arc<dyn Platform>)
             }
             #[cfg(target_os = "linux")]
             {

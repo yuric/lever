@@ -1,5 +1,5 @@
-//! Lever-specific `rune_update` configuration (off while `host::NO_RELEASE_FEED` is set): feed
-//! protocol, trust policies, and host hooks.
+//! Lever-specific `rune_update` configuration: the GitHub release feed, trust policies, and host
+//! hooks. `host::has_release_feed` says which builds use it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,10 +8,12 @@ use rune_update::config::{
     DEFAULT_CHECK_INTERVAL, DEFAULT_INITIAL_DELAY, DEFAULT_MANIFEST_TIMEOUT,
     UpdaterConfig as RuneUpdaterConfig,
 };
-// Lever has no release feed yet (`host::NO_RELEASE_FEED` keeps the updater off); updates come from
-// github.com/yuric/lever. Never point this at an OpenCode feed.
-const DEFAULT_SERVICE_URL: &str = "https://github.com/yuric/lever/releases";
-use rune_update::feed::{AnomalyFeed, AnomalyProtocol, Feed, allowed_update_url, is_loopback_http};
+/// Where Lever's releases live. The feed is `latest.json` on the newest published release of
+/// `RELEASE_OWNER/RELEASE_REPO` (`script/lever/update-manifest.sh`). Never point this at an OpenCode feed.
+const DEFAULT_SERVICE_URL: &str = "https://github.com";
+const RELEASE_OWNER: &str = "yuric";
+const RELEASE_REPO: &str = "lever";
+use rune_update::feed::{Feed, GitHubReleasesFeed, allowed_update_url, is_loopback_http};
 use rune_update::hooks::{ExternalOpen, ProfileLease, UpdateHooks};
 use rune_update::model::BuildChannel;
 use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPublisherPolicy};
@@ -26,7 +28,8 @@ pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL"
     _ => "com.ycstudios.lever.dev",
 };
 
-const MAC_SIGNING_TEAM: &str = "5NZ4Q7NXJ4";
+/// The Apple team that signs Lever's releases. An update signed by any other team is refused.
+pub(crate) const MAC_SIGNING_TEAM: &str = "G5Y92AUZTW";
 pub(crate) const LEGACY_ENV_PREFIX: &str = "OPENCODE_UPDATE";
 const HELPER_PREFIX: &str = "opencode-update-helper-";
 
@@ -41,6 +44,7 @@ pub(crate) const GUI_EXE_NAMES: &[&str] = &[
 ];
 
 pub(crate) const EXCLUDED_SIBLING_BINARIES: &[&str] = &[
+    "lever-cli",
     "opencode-cli",
     "opencode-pty",
     "opencode-browser-engine",
@@ -256,14 +260,14 @@ fn bundle_id_for_os() -> String {
     }
 }
 
-/// Builds OpenCode's `rune_update::config::UpdaterConfig`.
+/// Builds Lever's `rune_update::config::UpdaterConfig`.
 pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     let service = active_service_url();
     let build_ch = BuildChannel::parse(crate::build_channel());
     let feed_ch = feed_channel_for(&service, effective_build_channel());
     let version = crate::build_version();
     let user_agent = format!(
-        "opencode/{}/{version}/desktop",
+        "lever/{}/{version}/desktop",
         wire_channel_for(&service, &feed_ch)
     );
     let loopback_debug = cfg!(debug_assertions) && is_loopback_http(&service);
@@ -295,7 +299,7 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     }
     #[cfg(target_os = "macos")]
     {
-        cfg.extra_warm_binaries = vec!["Contents/Resources/opencode-cli".to_owned()];
+        cfg.extra_warm_binaries = vec!["Contents/Resources/lever-cli".to_owned()];
     }
     #[cfg(target_os = "linux")]
     {
@@ -350,15 +354,9 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     cfg
 }
 
-pub(crate) fn build_feed(service: &str, feed_channel: &str) -> Arc<dyn Feed> {
-    let unified = is_unified_service(service);
-    let artifact = if unified { "desktop" } else { "desktop-rune" };
-    let protocol = if unified {
-        AnomalyProtocol::UnifiedApi
-    } else {
-        AnomalyProtocol::Auto
-    };
-    Arc::new(AnomalyFeed::new(service, "opencode", artifact, feed_channel).with_protocol(protocol))
+/// `service` is github.com, or a debug build's loopback stand-in serving the same paths.
+pub(crate) fn build_feed(service: &str) -> Arc<dyn Feed> {
+    Arc::new(GitHubReleasesFeed::latest_download(RELEASE_OWNER, RELEASE_REPO).with_web_base(service))
 }
 
 /// Parses a raw `rune-update` apply-failure string (`"Could not install <ver>: <why>"` on

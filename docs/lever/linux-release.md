@@ -24,8 +24,8 @@ architecture: `ubuntu-24.04` for x86-64 and `ubuntu-24.04-arm` for Arm64. Both a
 5. Uploads `lever-release-linux-<arch>` (exactly the files `script/lever/release-files.sh <version> linux-<arch>`
    prints) and, always, `lever-verify-linux-<arch>` (package metadata, file lists, install logs).
 
-The `.tar.zst` that `package-linux.sh` also makes is for upstream's update deltas. Lever has no updater, so it is
-left in `raw/` and not uploaded.
+The `.tar.zst` that `package-linux.sh` also makes is for upstream's update deltas. Lever doesn't update itself on
+Linux, so it is left in `raw/` and not uploaded.
 
 ## What the packages are
 
