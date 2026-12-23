@@ -78,7 +78,8 @@ jobs:
 
   release:
     needs: [version, macos, windows, linux]
-    if: startsWith(github.ref, 'refs/tags/lever-v')
+    # A manual run can name a tag as its ref, and must not replace that release's files.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/lever-v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -160,8 +161,10 @@ jobs:
             echo "Check a download against \`SHA256SUMS.txt\` with \`shasum -a 256 -c SHA256SUMS.txt --ignore-missing\`."
           } > notes.md
           files=(release/*)
+          # Installed Macs update to whatever GitHub calls the latest release, and a prerelease never is.
+          case "$VERSION" in *-*) prerelease=true ;; *) prerelease=false ;; esac
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
           else
-            gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "Lever $VERSION" --notes-file notes.md
+            gh release create "$TAG" "${files[@]}" --draft --prerelease="$prerelease" --verify-tag --title "Lever $VERSION" --notes-file notes.md
           fi

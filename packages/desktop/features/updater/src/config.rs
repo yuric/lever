@@ -29,7 +29,7 @@ pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL"
 };
 
 /// The Apple team that signs Lever's releases. An update signed by any other team is refused.
-const MAC_SIGNING_TEAM: &str = "G5Y92AUZTW";
+pub(crate) const MAC_SIGNING_TEAM: &str = "G5Y92AUZTW";
 pub(crate) const LEGACY_ENV_PREFIX: &str = "OPENCODE_UPDATE";
 const HELPER_PREFIX: &str = "opencode-update-helper-";
 

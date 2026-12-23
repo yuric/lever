@@ -202,30 +202,33 @@ With them, each macOS job:
 No secret value is printed. The P12 password and the keychain's own password reach `security` as arguments, and
 an app-specific password reaches `notarytool` as one: the only way each takes them, on a single-use runner.
 
-What has not run yet: no Developer ID secret has been set, so the certificate import, Developer ID signatures with
-timestamps, notarization, stapling and the `spctl` checks have never run for Lever. The first build with the
-secrets is their first test. Check its log and open the downloaded `.dmg` on a Mac that has never seen Lever.
+0.1.2 was the first release signed and notarized this way.
 
 ## Updates
 
-From 0.1.4 on, Lever for Mac updates itself. It looks for a new release when it starts and every 10 minutes, or when
-you choose **Check for Updates…**, downloads the `.zip` for its architecture in the background, and offers to restart
-into it. The code is OpenCode's updater (`features/updater`, over `rune-update`) with Lever's feed and Apple team.
+From 0.1.4 on, Lever for Mac updates itself. It looks for a new release when it starts and about every 10 minutes
+while it is in use, or when you choose **Check for Updates…**. It downloads the `.zip` for its architecture in the
+background, then shows a blue ↓ button in the title bar that restarts into it. The code is OpenCode's updater (`features/updater`, over `rune-update`) with Lever's feed and Apple team.
 
 - **Where it looks:** `latest.json` on the newest published release (`features/updater/src/config.rs`, `build_feed`).
-  Drafts and prereleases are never offered, and neither is a version that isn't newer.
+  Drafts and prereleases are never offered, and neither is a version that isn't newer. The release job marks a version
+  with a suffix (`0.1.5-rc.1`) as a prerelease.
 - **What it installs:** only an app that matches the manifest's size and SHA-256, has Lever's bundle id and the
   version offered, is signed by Lever's Apple team (`MAC_SIGNING_TEAM`), and passes Gatekeeper as notarized. A change
   of Apple team therefore needs a release, signed by the old team, that accepts the new one.
-- **Which builds:** the `stable` channel on macOS (`features/updater/src/host.rs`, `has_release_feed`). Windows and
+- **Which builds:** the `stable` channel on macOS (`features/updater/src/host.rs`, `has_release_feed`), when Lever's
+  Apple team signed the running app too (`features/updater/src/config_os.rs`). A copy you package yourself is never
+  replaced. Windows and
   Linux packages aren't signed, so those apps don't update themselves. Neither does the standalone CLI.
 - **Turning it off:** Settings → Preferences → Updates stops the automatic check. `OPENCODE_DISABLE_AUTOUPDATE=1` turns
   the updater off altogether.
-- **Taking a release back:** unpublish it (make it a draft or delete it). Lever then sees the release before it. People
-  who already updated keep the version they have until a newer one is published.
+- **Taking a release back:** unpublish it (make it a draft or delete it) so no one else is offered it, then publish a
+  higher version. Unpublishing alone doesn't reach a Lever that has already downloaded it: that one can still install it
+  until it is restarted.
 
-A debug build reads the same paths from a local server named in `OPENCODE_RUNE_UPDATE_FEED`, such as
-`http://127.0.0.1:8000`.
+To try the updater locally, build in debug with `OPENCODE_RUNE_BUILD_CHANNEL=stable` and an older
+`OPENCODE_RUNE_VERSION`, put the binary in a `Lever.app`, and run it with `OPENCODE_RUNE_UPDATE_FEED` naming a local
+server for the same paths, such as `http://127.0.0.1:8000`. Release builds ignore that variable.
 
 ## Not covered yet
 

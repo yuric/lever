@@ -342,8 +342,15 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
                         .to_owned(),
                     version_key: rune_update::macos::DEFAULT_VERSION_KEY.to_owned(),
                 };
-                rune_update::macos::MacPlatform::with_engine(&exe, cfg, mac_cfg, engine, hooks)
-                    .map(|p| Arc::new(p) as Arc<dyn Platform>)
+                let platform = rune_update::macos::MacPlatform::with_engine(&exe, cfg, mac_cfg, engine, hooks)?;
+                // A copy someone packaged themselves is also on the stable channel. Lever's team didn't sign it,
+                // so replacing it with the public release would throw their build away.
+                let ours = platform.bundle().team.as_deref() == Some(crate::config::MAC_SIGNING_TEAM);
+                if !ours && !is_loopback_http(&service) {
+                    opencode_kernel::diag_eprintln!("updater: off: this copy isn't signed by Lever's Apple team");
+                    return None;
+                }
+                Some(Arc::new(platform) as Arc<dyn Platform>)
             }
             #[cfg(target_os = "linux")]
             {

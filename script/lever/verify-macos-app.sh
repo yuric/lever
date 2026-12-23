@@ -26,6 +26,9 @@ isolated=(env -i HOME="$H" USER="${USER:-$(id -un)}" LOGNAME="${USER:-$(id -un)}
   PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp" LEVER_HOME="$H/.lever"
   XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_STATE_HOME="$H/.local/state" XDG_CACHE_HOME="$H/.cache")
 
+# Check the app that was built, not one it updated itself to.
+isolated+=(OPENCODE_DISABLE_AUTOUPDATE=1)
+
 # The composer starts in ~/Documents/Default Project; make it a git repository so the board has one.
 project="$H/Documents/Default Project"
 mkdir -p "$project"
