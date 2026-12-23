@@ -57,7 +57,9 @@ const alive = (pid: number) => {
       return undefined
     }
   })()
-  return stat === undefined || stat.slice(stat.lastIndexOf(")") + 2)[0] !== "Z"
+  // Reaped between the signal and the read, so it is gone. Other systems have no /proc to ask.
+  if (stat === undefined) return process.platform !== "linux"
+  return stat.slice(stat.lastIndexOf(")") + 2)[0] !== "Z"
 }
 
 /** Gives the OS a moment to finish a kill before calling the process alive. */
