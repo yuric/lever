@@ -13,8 +13,10 @@ Lever is [OpenCode](https://github.com/anomalyco/opencode) plus three things:
   own isolated config directory, so two Claude accounts or two ChatGPT accounts never clobber each other, or your
   personal CLI login.
 
-Lever uses your subscriptions the supported way: through each provider's own CLI and its own login. It never takes
-a subscription token and calls a provider API with it.
+Agents that run through a provider's CLI (Claude Code, Codex and Grok Build) use your subscription through that CLI's
+own login: Lever never takes its token to call the provider's API. OpenCode's own agent is different. It can sign in to
+some plans itself (ChatGPT, GitHub Copilot, SuperGrok and Google AI Ultra), and then calls that provider directly with
+the sign-in you gave it. Those sign-ins are OpenCode's, so the provider's page may say OpenCode.
 
 > **Status:** early. Lever has downloads for macOS, Windows and Linux on the
 > [Releases](https://github.com/yuric/lever/releases/latest) page.
@@ -34,14 +36,8 @@ any of the agent CLIs you want to use: `claude`, `codex`, `gemini`, `grok`.
 | Linux, x86-64 | `Lever-<version>-linux-x86_64.AppImage`, `-linux-amd64.deb` or `-linux-x86_64.rpm` |
 | Linux, Arm | `Lever-<version>-linux-arm64.AppImage`, `.deb` or `-linux-aarch64.rpm` |
 
-- **Mac (macOS 13 or later):** open the `.dmg` and drag Lever to Applications. Until a release is notarized by
-  Apple, macOS blocks it the first time. Then either clear the quarantine flag once:
-
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Lever.app
-  ```
-
-  or open Lever, choose Done, and choose **Open Anyway** in System Settings → Privacy & Security.
+- **Mac (macOS 13 or later):** open the `.dmg` and drag Lever to Applications. Releases are signed and notarized by
+  Apple from 0.1.2 on.
 - **Windows:** run the setup `.exe`. It installs for your user only, with no administrator prompt, and adds Lever to
   the Start menu. The installer is not signed yet, so SmartScreen warns the first time: choose **More info**, then
   **Run anyway**.
