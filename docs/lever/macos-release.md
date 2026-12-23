@@ -206,9 +206,29 @@ What has not run yet: no Developer ID secret has been set, so the certificate im
 timestamps, notarization, stapling and the `spctl` checks have never run for Lever. The first build with the
 secrets is their first test. Check its log and open the downloaded `.dmg` on a Mac that has never seen Lever.
 
+## Updates
+
+From 0.1.4 on, Lever for Mac updates itself. It looks for a new release when it starts and every 10 minutes, or when
+you choose **Check for Updates…**, downloads the `.zip` for its architecture in the background, and offers to restart
+into it. The code is OpenCode's updater (`features/updater`, over `rune-update`) with Lever's feed and Apple team.
+
+- **Where it looks:** `latest.json` on the newest published release (`features/updater/src/config.rs`, `build_feed`).
+  Drafts and prereleases are never offered, and neither is a version that isn't newer.
+- **What it installs:** only an app that matches the manifest's size and SHA-256, has Lever's bundle id and the
+  version offered, is signed by Lever's Apple team (`MAC_SIGNING_TEAM`), and passes Gatekeeper as notarized. A change
+  of Apple team therefore needs a release, signed by the old team, that accepts the new one.
+- **Which builds:** the `stable` channel on macOS (`features/updater/src/host.rs`, `has_release_feed`). Windows and
+  Linux packages aren't signed, so those apps don't update themselves. Neither does the standalone CLI.
+- **Turning it off:** Settings → Preferences → Updates stops the automatic check. `OPENCODE_DISABLE_AUTOUPDATE=1` turns
+  the updater off altogether.
+- **Taking a release back:** unpublish it (make it a draft or delete it). Lever then sees the release before it. People
+  who already updated keep the version they have until a newer one is published.
+
+A debug build reads the same paths from a local server named in `OPENCODE_RUNE_UPDATE_FEED`, such as
+`http://127.0.0.1:8000`.
+
 ## Not covered yet
 
 - **Universal app:** each architecture has its own download; there is no universal (`lipo`) build.
 - **Intel icon on macOS 26:** the `macos-15-intel` runner's Xcode can't compile the Liquid Glass `icon.icon`, so
   `build-app.sh` keeps `icon.icns` in the Intel app, and an Intel Mac on macOS 26 shows the older icon.
-- **Updates:** self-update is off. Users download each new release.

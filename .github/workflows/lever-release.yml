@@ -97,6 +97,8 @@ jobs:
       - name: Check every file is there and write the checksums
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+          SIGNED_MAC: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' }}
         run: |
           mapfile -t want < <(script/lever/release-files.sh "$VERSION")
           missing=0
@@ -106,6 +108,14 @@ jobs:
           extra=$(comm -13 <(printf '%s\n' "${want[@]}" | sort) <(find release -mindepth 1 -printf '%P\n' | sort))
           [ -z "$extra" ] || { echo "::error::files not in the release list: $extra"; missing=1; }
           [ "$missing" = 0 ]
+          # What installed Macs update from. They refuse an app the Developer ID didn't sign, so an unsigned release
+          # offers them nothing.
+          if [ "$SIGNED_MAC" = true ]; then
+            script/lever/update-manifest.sh "$VERSION" release "$TAG" > latest.json
+            mv latest.json release/
+            want+=(latest.json)
+            cat release/latest.json
+          fi
           (cd release && sha256sum "${want[@]}" > SHA256SUMS.txt)
           cat release/SHA256SUMS.txt
       - name: Create or update the draft release
@@ -132,7 +142,7 @@ jobs:
             echo "The \`lever-cli-*\` files are the terminal CLI on its own, for servers and scripts. They are not the app."
             echo
             if [ "$SIGNED_MAC" = true ]; then
-              echo "**Mac:** signed with a Developer ID and notarized by Apple. Open the \`.dmg\` and drag Lever to Applications."
+              echo "**Mac:** signed with a Developer ID and notarized by Apple. Open the \`.dmg\` and drag Lever to Applications. From 0.1.4 on, Lever can update itself: choose Check for Updates… in the Lever menu."
             else
               echo "**Mac:** this build is not notarized yet, so macOS blocks it the first time. Open the \`.dmg\` and drag Lever to Applications. Then do one of these once:"
               echo

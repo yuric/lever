@@ -56,6 +56,13 @@ Every `lever` reports `lever v<v>` for `--version`. The release job writes one `
 `script/lever/release-files.sh <v> [os-arch]` prints these names. The release job checks against it, so a
 change to a name changes that script and the tables here together.
 
+## Update manifest
+
+A release with signed Mac builds also has `latest.json`, which `script/lever/update-manifest.sh` writes in the release
+job. An installed Lever on a Mac reads it from `https://github.com/yuric/lever/releases/latest/download/latest.json`,
+so an update reaches people when the release is published, not while it is a draft. See
+[Updates](macos-release.md#updates).
+
 ## Workflows
 
 `lever-release.yml` resolves the version, then calls one workflow per platform with `version` as its only input:
@@ -71,8 +78,8 @@ change to a name changes that script and the tables here together.
 - **Diagnostics:** what a platform keeps for diagnosis (logs, screenshots, symbols) goes in artifacts named
   `lever-verify-<os>-<arch>`, which a release never attaches.
 - **Release job:** it runs only for a pushed `lever-v*` tag. It downloads every `lever-release-*` artifact and
-  checks that each file in the tables is there. It writes `SHA256SUMS.txt`, then creates or updates a draft
-  release.
+  checks that each file in the tables is there. It writes `latest.json` and `SHA256SUMS.txt`, then creates or
+  updates a draft release.
 - **Testing a branch:** `gh workflow run lever-release.yml --ref <branch> -f version=0.1.1 -f platforms=windows`
   runs only the platforms named. A manual run never creates a release.
 

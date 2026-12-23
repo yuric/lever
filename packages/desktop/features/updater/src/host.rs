@@ -204,15 +204,19 @@ fn decide_now(rooted: bool, harness_writes: bool) -> Decision {
     })
 }
 
-/// Flip to `false` once Lever publishes its own release feed (`config::DEFAULT_SERVICE_URL`).
-const NO_RELEASE_FEED: bool = true;
+/// Whether this build updates itself from Lever's releases. Only macOS releases are signed, so on
+/// Windows and Linux nothing but the feed itself would vouch for a download; and a dev or local
+/// build has no release to follow (unless a debug build names a feed).
+fn has_release_feed() -> bool {
+    cfg!(target_os = "macos") && (crate::build_channel() == "stable" || config::debug_feed().is_some())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostGate {
     Policy(Decision),
     PackageManaged,
     EnvDisabled,
-    /// Lever has no release feed yet: updates come from github.com/yuric/lever.
+    /// `has_release_feed` is false: updates are downloaded from github.com/yuric/lever.
     NoReleaseFeed,
 }
 
@@ -231,13 +235,10 @@ impl HostGate {
     }
 }
 
-fn eval_host_gate(_decision: Decision) -> HostGate {
-    // Lever never downloads or installs a release from OpenCode's feed, and has no feed of its
-    // own yet, so the updater stays off whatever the start policy or an opt-in says.
-    if NO_RELEASE_FEED {
+fn eval_host_gate(decision: Decision) -> HostGate {
+    if !has_release_feed() {
         return HostGate::NoReleaseFeed;
     }
-    let decision = _decision;
     if !decision.allowed() || decision == Decision::OptedIn {
         return HostGate::Policy(decision);
     }
@@ -342,7 +343,7 @@ fn log_suppressed_once(gate: HostGate) {
         }
         HostGate::PackageManaged => "package-managed install (Nix)",
         HostGate::EnvDisabled => "disabled via OPENCODE_DISABLE_AUTOUPDATE",
-        HostGate::NoReleaseFeed => "Lever updates come from github.com/yuric/lever (no release feed yet)",
+        HostGate::NoReleaseFeed => "no signed release feed for this build; updates come from github.com/yuric/lever",
         HostGate::Policy(_) => return,
     };
     if !LOGGED.swap(true, Ordering::Relaxed) {

@@ -291,7 +291,7 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
     }
     let mut cfg = build_updater_config();
     cfg.updates_dir = Some(updates);
-    let feed = build_feed(&service, &cfg.feed_channel);
+    let feed = build_feed(&service);
     let transport: Arc<dyn Transport> = Arc::new(NetTrustTransport::new());
     let store: Arc<dyn UpdateStore> = Arc::new(OpenCodeUpdateStore);
     let hooks: Arc<dyn UpdateHooks> = Arc::new(OpenCodeUpdateHooks);
@@ -330,7 +330,8 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
                 let skip_gk = debug_skip_gatekeeper() && is_loopback_http(&service);
                 let mac_cfg = rune_update::macos::MacUpdateConfig {
                     warm: mac_warm_config(),
-                    legacy_stage_slug: Some("OpenCode-Rune".to_owned()),
+                    // Lever never staged under another name; OpenCode's own folder is not Lever's to sweep.
+                    legacy_stage_slug: None,
                     skip_gatekeeper: skip_gk,
                     require_gatekeeper: Some(!skip_gk),
                     auto_install_env: Some("OPENCODE_RUNE_AUTO_INSTALL_ON_READY".to_owned()),

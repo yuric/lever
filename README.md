@@ -48,6 +48,11 @@ any of the agent CLIs you want to use: `claude`, `codex`, `gemini`, `grok`.
 - **Linux:** install the `.deb` (`sudo apt install ./Lever-<version>-linux-amd64.deb`) or the `.rpm`
   (`sudo dnf install ./Lever-<version>-linux-x86_64.rpm`), or make the AppImage executable and run it.
 
+**Updates:** from 0.1.4 on, Lever for Mac updates itself. It finds a new release, downloads it, and shows an **Update**
+button; or choose **Check for Updates…** in the Lever menu. It installs only an app that Lever's Apple team signed and
+Apple notarized. If you have 0.1.3 or older, install the newest `.dmg` once by hand. On Windows and Linux, and for the
+CLI on its own, download each new release.
+
 The `lever-cli-*` files are the terminal CLI on its own, for servers and scripts. They are not the app. On a Mac or
 Linux:
 
@@ -90,8 +95,8 @@ bun run dev serve
 ```
 
 Lever keeps its own data, config and state under `lever` directories (for example `~/.local/share/lever`), separate
-from any OpenCode install, and its board and credentials under `~/.lever`. Self-update is off: download a newer
-release, or `git pull` in a source checkout.
+from any OpenCode install, and its board and credentials under `~/.lever`. In a source checkout, update with
+`git pull`.
 
 ## Using the board
 
@@ -144,9 +149,9 @@ host replacements or redirect them.
 | MCP OAuth client metadata (`opencode.ai/oauth/opencode/client.json`) | The client ID Lever presents when you sign in to a remote MCP server. The MCP server fetches it, not Lever. | When you sign in to an MCP server that accepts client ID metadata. |
 | JSON schemas (`opencode.ai/…/*.json`) | The `$schema` lines in config and theme files. | Never by Lever. Your editor may fetch them to validate the file. |
 | GitHub (`api.github.com`, `github.com/yuric/lever`) | The contributor count on the About page, and the Help, feedback and bug links. | When you open About, or press a link. |
+| Lever's releases (`github.com/yuric/lever/releases`) | New versions of the Mac app. | When Lever starts and every 10 minutes. Settings → Preferences → Updates turns the automatic check off; `OPENCODE_DISABLE_AUTOUPDATE=1` turns updates off altogether. |
 
 The Browse tip links out (to a Chrome Web Store listing) only if you press its button.
-Self-update is off, so nothing checks a release feed.
 
 ## Credits and license
 
